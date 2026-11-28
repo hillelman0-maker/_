@@ -3,31 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>משחק דינוזאור</title>
+  <title>דינוזאור — BOBLIL GAMES</title>
+  <meta name="theme-color" content="#e8c170">
+  <link rel="icon" type="image/png" href="assets/bob-icon.png?v=1">
+  <link rel="apple-touch-icon" href="assets/bob-icon.png?v=1">
   <style>
     :root {
-      --ink: #1c2430;
-      --muted: #5c6778;
-      --paper: #f6f3ee;
-      --card: #fffdf9;
-      --accent: #1f6f5b;
-      --line: #e4ddd3;
+      --ink: #16130f;
+      --ink-soft: #4a4238;
+      --muted: #6d6558;
+      --paper: #efeadc;
+      --card: #fbf8f0;
+      --sand: #e8c170;
+      --brick: #c0452b;
+      --rule: 2px solid var(--ink);
+      --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+      font-family: "Segoe UI", "Arial Hebrew", system-ui, sans-serif;
       color: var(--ink);
-      background:
-        radial-gradient(circle at 12% 8%, #efe6d6 0, transparent 36%),
-        radial-gradient(circle at 90% 90%, #dceee7 0, transparent 32%),
-        var(--paper);
+      background: var(--paper);
       display: grid;
       place-items: center;
-      padding: 24px 16px 62px;
+      padding: 20px 16px 76px;
     }
 
     .wrap {
@@ -44,63 +49,66 @@
 
     h1 {
       margin: 0;
-      font-size: 1.7rem;
+      font-family: var(--mono);
+      font-size: clamp(1.3rem, 3vw, 1.7rem);
+      font-weight: 800;
+      letter-spacing: 0.02em;
     }
 
     .scores {
       display: flex;
-      gap: 14px;
-      font-weight: 700;
-      color: var(--accent);
+      gap: 10px;
+      font-family: var(--mono);
       font-size: 1rem;
+      font-weight: 700;
       white-space: nowrap;
+    }
+
+    .scores span {
+      padding: 5px 9px;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 3px 3px 0 var(--ink);
     }
 
     .scores span small {
       display: block;
+      font-size: 0.62rem;
       font-weight: 600;
-      font-size: 0.7rem;
+      letter-spacing: 0.12em;
       color: var(--muted);
-    }
-
-    .scores span.flash { animation: scoreBlink 0.9s steps(1, end) 3; }
-
-    @keyframes scoreBlink {
-      0%, 49% { opacity: 0.12; }
-      50%, 100% { opacity: 1; }
+      text-transform: uppercase;
     }
 
     .board-shell {
       position: relative;
       background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      padding: 12px;
-      box-shadow: 0 18px 50px rgba(40, 32, 20, 0.08);
+      border: var(--rule);
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: 10px;
     }
 
     canvas {
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 14px;
-      background: #f3efe7;
+      background: #f7f7f7;
+      border: var(--rule);
       touch-action: manipulation;
     }
 
     .pad {
       display: flex;
       justify-content: center;
-      gap: 8px;
-      margin-top: 12px;
+      gap: 10px;
+      margin-top: 14px;
     }
 
     .pad button {
-      width: 130px;
-      height: 44px;
+      width: 132px;
+      height: 46px;
       padding: 0;
-      font-size: 1rem;
-      border-radius: 14px;
+      font-size: 0.95rem;
     }
 
     /* --- ניווט: כפתור בית קבוע ותפריט צד למעבר בין המשחקים --- */
@@ -113,22 +121,29 @@
       height: 46px;
       display: grid;
       place-items: center;
-      color: var(--accent);
+      color: var(--ink);
       background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      box-shadow: 0 10px 24px rgba(40, 32, 20, 0.14);
-      transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+      border: var(--rule);
+      box-shadow: 4px 4px 0 var(--ink);
+      transition: transform 90ms ease-out, box-shadow 90ms ease-out;
     }
 
     .home-btn:hover,
     .home-btn:focus-visible {
-      transform: translateY(-2px);
-      background: var(--accent);
-      color: #fff;
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0 var(--ink);
+      outline: none;
     }
 
-    .home-btn svg { width: 22px; height: 22px; }
+    .home-btn:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .home-btn svg {
+      width: 22px;
+      height: 22px;
+    }
 
     /* במסך צר התפריט יושב בתחתית; במסך רחב הוא עובר לעמודה בצד */
     .rail {
@@ -138,59 +153,61 @@
       transform: translateX(-50%);
       z-index: 30;
       display: flex;
-      gap: 6px;
-      padding: 6px;
-      background: rgba(255, 253, 249, 0.9);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      box-shadow: 0 12px 28px rgba(40, 32, 20, 0.12);
-      -webkit-backdrop-filter: blur(6px);
-      backdrop-filter: blur(6px);
+      gap: 12px;
+      padding: 10px;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 4px 4px 0 var(--ink);
     }
 
     .rail a {
       position: relative;
       display: block;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      outline-offset: 2px;
+      width: 128px;
+      height: 128px;
+      border: var(--rule);
+      outline-offset: 3px;
     }
 
     .rail a img {
       display: block;
       width: 100%;
       height: 100%;
-      border-radius: 9px;
       object-fit: cover;
     }
 
     .rail a:hover,
-    .rail a:focus-visible { border-color: var(--accent); }
+    .rail a:focus-visible {
+      outline: 2px solid var(--brick);
+      outline-offset: 2px;
+    }
 
     .rail a span {
       position: absolute;
       bottom: calc(100% + 8px);
       right: 50%;
       transform: translateX(50%) translateY(4px);
-      padding: 4px 10px;
-      border-radius: 8px;
+      padding: 3px 9px;
       background: var(--ink);
-      color: #fff;
-      font-size: 0.78rem;
-      font-weight: 600;
+      color: var(--card);
+      font-family: var(--mono);
+      font-size: 0.72rem;
       white-space: nowrap;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.12s ease, transform 0.12s ease;
+      transition: opacity 100ms ease-out, transform 100ms ease-out;
     }
 
     .rail a:hover span,
-    .rail a:focus-visible span { opacity: 1; transform: translateX(50%) translateY(0); }
+    .rail a:focus-visible span {
+      opacity: 1;
+      transform: translateX(50%) translateY(0);
+    }
 
     @media (min-width: 900px) {
-      body { padding-right: 78px; }
+      body {
+        padding-right: 106px;
+      }
 
       .rail {
         top: 50%;
@@ -209,27 +226,33 @@
       }
 
       .rail a:hover span,
-      .rail a:focus-visible span { transform: translateY(-50%) translateX(0); }
+      .rail a:focus-visible span {
+        transform: translateY(-50%) translateX(0);
+      }
     }
 
     @media (max-width: 899px) {
       /* מקום לכפתור הבית, כדי שלא יכסה את הכותרת */
-      .wrap header { padding-left: 58px; }
+      .wrap header {
+        padding-left: 58px;
+      }
     }
 
     /* --- לוח המובילים השבועי --- */
     .leaders {
-      margin-top: 16px;
+      margin-top: 18px;
       background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      padding: 16px 20px 6px;
-      box-shadow: 0 18px 50px rgba(40, 32, 20, 0.08);
+      border: var(--rule);
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: 14px 16px 4px;
     }
 
     .leaders h2 {
       margin: 0 0 10px;
-      font-size: 1.05rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
     }
 
     .leaders table {
@@ -241,38 +264,43 @@
     .leaders th,
     .leaders td {
       padding: 9px 10px;
-      border-bottom: 1px solid var(--line);
+      border-bottom: 2px solid var(--ink);
       text-align: right;
     }
 
     .leaders th {
-      font-size: 0.8rem;
-      font-weight: 600;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
       color: var(--muted);
-      background: #efe9de;
+      text-transform: uppercase;
     }
 
-    .leaders tr:last-child td { border-bottom: 0; }
+    .leaders tr:last-child td {
+      border-bottom: 0;
+    }
 
     .leaders td.rank {
       width: 42px;
+      font-family: var(--mono);
       font-weight: 700;
-      color: var(--accent);
+      color: var(--brick);
     }
 
     .leaders td.value {
       width: 110px;
+      font-family: var(--mono);
       font-weight: 700;
       text-align: left;
       font-variant-numeric: tabular-nums;
     }
 
-    .leaders tr.top td { color: var(--accent); }
-
     .leaders td.empty {
       padding: 16px 10px;
       text-align: center;
       color: var(--muted);
+      border-bottom: 0;
     }
 
     /* --- טופס כניסה לטבלה אחרי שיא --- */
@@ -291,21 +319,24 @@
 
     .record input {
       width: min(200px, 100%);
-      border-radius: 999px;
     }
 
     .record .ghost {
-      background: #efe9de;
-      color: var(--muted);
+      background: var(--card);
+      color: var(--ink);
+      border: var(--rule);
+      box-shadow: 3px 3px 0 var(--ink);
     }
 
-    .record .ghost:hover { background: #e4dccd; }
+    .record .ghost:hover {
+      background: var(--sand);
+    }
 
     .overlay {
       position: absolute;
-      inset: 12px;
-      border-radius: 14px;
-      background: rgba(255, 253, 249, 0.94);
+      inset: 10px;
+      background: var(--card);
+      border: var(--rule);
       display: grid;
       place-items: center;
       text-align: center;
@@ -313,11 +344,23 @@
       overflow: auto;
     }
 
-    .overlay[hidden] { display: none; }
+    .overlay[hidden] {
+      display: none;
+    }
 
-    .overlay h2 { margin: 0 0 6px; font-size: 1.2rem; }
+    .overlay h2 {
+      margin: 0 0 8px;
+      font-family: var(--mono);
+      font-size: 1.15rem;
+      letter-spacing: 0.02em;
+    }
 
-    .overlay p { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
+    .overlay p {
+      margin: 0 0 14px;
+      color: var(--ink-soft);
+      font-size: 0.95rem;
+      max-width: 42ch;
+    }
 
     .setup {
       display: flex;
@@ -325,24 +368,26 @@
       justify-content: center;
       align-items: center;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 14px;
     }
 
     .setup label {
-      font-size: 0.9rem;
-      font-weight: 700;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
       color: var(--muted);
     }
 
     input[type="text"] {
       font: inherit;
       font-size: 0.95rem;
-      padding: 7px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
+      font-family: var(--mono);
+      padding: 8px 12px;
+      border: var(--rule);
       background: #fff;
       color: var(--ink);
-      width: 140px;
+      width: 150px;
       text-align: center;
     }
 
@@ -351,62 +396,106 @@
       flex-wrap: wrap;
       justify-content: center;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       margin-bottom: 14px;
     }
 
     .swatches button {
-      width: 30px;
-      height: 30px;
+      width: 28px;
+      height: 28px;
       padding: 0;
-      border-radius: 50%;
       background: var(--c);
-      border: 2px solid transparent;
-      box-shadow: inset 0 0 0 1px rgba(28, 36, 48, 0.12);
+      border: var(--rule);
+      box-shadow: 2px 2px 0 var(--ink);
       cursor: pointer;
     }
 
     .swatches button[aria-pressed="true"] {
-      border-color: var(--ink);
-      transform: scale(1.08);
+      outline: 3px solid var(--brick);
+      outline-offset: 1px;
     }
 
     .swatches input[type="color"] {
       width: 34px;
-      height: 30px;
+      height: 28px;
       padding: 0;
-      border: 1px solid var(--line);
-      border-radius: 8px;
+      border: var(--rule);
       background: #fff;
       cursor: pointer;
     }
 
+    input[type="text"]:focus-visible {
+      outline: 2px solid var(--brick);
+      outline-offset: 2px;
+    }
+
     button {
-      border: 0;
-      background: var(--accent);
-      color: #fff;
+      background: var(--ink);
+      color: var(--card);
       font: inherit;
       font-weight: 700;
       padding: 11px 22px;
-      border-radius: 999px;
+      border: var(--rule);
+      box-shadow: 4px 4px 0 var(--sand);
       cursor: pointer;
+      transition: transform 90ms ease-out, box-shadow 90ms ease-out;
     }
 
-    button:hover { background: #185a4a; }
+    button:hover,
+    button:focus-visible {
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0 var(--sand);
+      outline: none;
+    }
+
+    button:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0 var(--sand);
+    }
 
     /* במסכים צרים הלוח נמוך, ומסך הפתיחה צריך להיכנס בלי גלילה */
     @media (max-width: 520px) {
-      .overlay { padding: 10px 8px; }
-      .overlay h2 { font-size: 1rem; margin-bottom: 2px; }
-      .overlay p { font-size: 0.78rem; line-height: 1.35; margin-bottom: 6px; }
-      .setup { margin-bottom: 6px; gap: 6px; }
-      .setup label { font-size: 0.78rem; }
-      input[type="text"] { font-size: 0.8rem; padding: 5px 8px; width: 110px; }
-      .swatches { gap: 5px; margin-bottom: 8px; }
-      .swatches button { width: 24px; height: 24px; }
-      .swatches input[type="color"] { width: 28px; height: 24px; }
-      #start { padding: 9px 18px; font-size: 0.92rem; }
+      .overlay {
+        padding: 10px 8px;
+      }
+
+      .overlay h2 {
+        font-size: 1rem;
+        margin-bottom: 4px;
+      }
+
+      .overlay p {
+        font-size: 0.8rem;
+        line-height: 1.4;
+        margin-bottom: 8px;
+      }
+
+      .setup {
+        margin-bottom: 8px;
+        gap: 6px;
+      }
+
+      input[type="text"] {
+        font-size: 0.82rem;
+        padding: 6px 8px;
+        width: 118px;
+      }
+
+      #start {
+        padding: 9px 18px;
+        font-size: 0.92rem;
+      }
     }
+    /* תפריט המשחקים לצד התוכן — גדול ונוח ללחיצה */
+    @media (min-width: 900px) {
+      body { padding-right: 180px; }
+    }
+
+    @media (max-width: 899px) {
+      .rail { gap: 8px; padding: 6px; }
+      .rail a { width: 60px; height: 60px; }
+    }
+
   </style>
 </head>
 <body>
@@ -418,17 +507,16 @@
     </svg>
   </a>
   <nav class="rail" aria-label="משחקים אחרים">
-    <a href="maze.html?v=9"><img src="assets/tile-maze.webp?v=1" alt="מבוך"><span>מבוך</span></a>
+    <a href="maze.html?v=16"><img src="assets/tile-maze.webp?v=1" alt="מבוך"><span>מבוך</span></a>
     <a href="snake.html"><img src="assets/tile-snake.webp?v=1" alt="סנייק"><span>סנייק</span></a>
     <a href="tetris.html"><img src="assets/tile-tetris.webp?v=1" alt="טטריס"><span>טטריס</span></a>
     <a href="doodle.html"><img src="assets/tile-doodle.webp?v=1" alt="דודלג'אמפ"><span>דודלג'אמפ</span></a>
   </nav>
   <div class="wrap">
     <header>
-      <h1>משחק דינוזאור</h1>
+      <h1>דינוזאור</h1>
       <div class="scores">
         <span id="money">₪ 0<small>כסף</small></span>
-        <span id="meters">0 מ'<small>מרחק</small></span>
         <span id="best">₪ 0<small>שיא</small></span>
       </div>
     </header>
@@ -436,8 +524,8 @@
       <canvas id="game" width="720" height="420"></canvas>
       <div class="overlay" id="overlay">
         <div>
-          <h2 id="overlay-title">משחק דינוזאור</h2>
-          <p id="overlay-text">קופצים מעל הקקטוסים, מתכופפים מתחת לציפורים ואוספים שטרות של 200, 100, 50 ו־20 ומטבע של 10. הדמות היא הבן אדם מהכניסה עם החליפה, ורק צבע החליפה משתנה.</p>
+          <h2 id="overlay-title">דינוזאור</h2>
+          <p id="overlay-text">קופצים מעל הקקטוסים, מתכופפים מתחת לפטרודקטילים ואוספים כסף בדרך.</p>
           <form class="record" id="record-form" hidden>
             <p class="record-label" id="record-label"></p>
             <div class="record-row">
@@ -474,16 +562,19 @@
   <script src="scores.js"></script>
   <script>
     /*
-     * ראנר — רץ אינסופי בסגנון Chrome Dino, עם שחקן (suit sprite) ומכשולים.
+     * ראנר — רץ אינסופי בפיקסל-ארט: T-Rex עם פרצוף השחקן, קקטוסים,
+     * פטרודקטילים וכסף, על רקע שני גוונים בלבד (#f7f7f7 / #535353).
      *
      * מבנה הקוד:
-     *  - PALETTE/STORAGE (localStorage: runboy:name, runboy:colors, runboy:best).
-     *  - suitSprite: ציור דמות עם צבעים personnalisables.
-     *  - spawnObstacle/spawnBill: יצירת מכשולים ושטרות.
+     *  - STORAGE (localStorage: runboy:name, runboy:best, runboy:hi).
+     *  - drawDino/dinoParts: דמות הפיקסל, שתי תנוחות רגליים והתכופפות.
+     *  - drawCactus/drawPterodactyl/drawMoney: מכשולים וכסף בפיקסלים.
+     *  - drawGround/drawCloud/drawScore: קרקע נעה, עננים וניקוד HI.
+     *  - spawnObstacle/spawnBill: יצירת מכשולים וכסף.
      *  - update(): פיזיקה, התנגשויות, ניקוד, מהירות.
-     *  - drawBackground/draw(): ציור רקע וסצנה.
+     *  - drawGameOver: מסך קפוא עם GAME OVER וכפתור אתחול.
      *  - loop(): requestAnimationFrame.
-     *  - begin/reset/gameOver: מצבי משחק; shop/name customization.
+     *  - begin/reset/gameOver: מצבי משחק.
      */
     const canvas = document.getElementById("game");
     const ctx = canvas.getContext("2d");
@@ -497,7 +588,6 @@
     const jumpBtn = document.getElementById("jump");
     const duckBtn = document.getElementById("duck");
     const moneyEl = document.getElementById("money");
-    const metersEl = document.getElementById("meters");
     const bestEl = document.getElementById("best");
     const leadersBody = document.getElementById("leaders-body");
     const recordForm = document.getElementById("record-form");
@@ -556,6 +646,7 @@
     const STORE_NAME = "runboy:name";
     const STORE_COLORS = "runboy:colors";
     const STORE_BEST = "runboy:best";
+    const STORE_HI = "runboy:hi";
 
     function readStore(key, fallback) {
       try {
@@ -727,6 +818,15 @@
       return "rgb(" + Math.round(a[0] + (b[0] - a[0]) * t) + ", " + Math.round(a[1] + (b[1] - a[1]) * t) + ", " + Math.round(a[2] + (b[2] - a[2]) * t) + ")";
     }
 
+    function readHi() {
+      const value = readStore(STORE_HI, 0);
+      return typeof value === "number" && value > 0 ? Math.round(value) : 0;
+    }
+
+    function saveHi(value) {
+      writeStore(STORE_HI, Math.round(value));
+    }
+
     // צליל כסף — אותו צליל מהסנייק, מסונתז ב־WebAudio
     let audioCtx = null;
     let noiseBuffer = null;
@@ -790,29 +890,8 @@
     let player, started, paused, alive, deadTimer, frame = 0, nextSpawn = 0, nextBillSpawn = 0;
     let lastTime = 0, raf = 0;
     let duckHeld = false;
-    let nightT = 0, nightTarget = 0, nextNight = 700, nextFlash = 100;
+    let nextFlash = 100, scoreBlink = 0, hiScore = 0;
     let clouds = [];
-
-    // כוכבי הלילה במיקום קבוע, עם הבהוב עדין
-    const STARS = [];
-    for (let i = 0; i < 46; i++) {
-      STARS.push({
-        x: (i * 157) % 720,
-        y: 24 + ((i * 83) % 190),
-        r: 0.8 + ((i * 37) % 10) / 9,
-        p: (i * 0.7) % (Math.PI * 2)
-      });
-    }
-
-    function roundRect(x, y, w, h, r) {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + w, y, x + w, y + h, r);
-      ctx.arcTo(x + w, y + h, x, y + h, r);
-      ctx.arcTo(x, y + h, x, y, r);
-      ctx.arcTo(x, y, x + w, y, r);
-      ctx.closePath();
-    }
 
     function rectHit(a, b) {
       return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -820,15 +899,12 @@
 
     function updateHud() {
       moneyEl.innerHTML = "₪ " + Math.round(money).toLocaleString("he-IL") + "<small>כסף</small>";
-      metersEl.innerHTML = Math.floor(distance / 10) + " מ'<small>מרחק</small>";
       bestEl.innerHTML = "₪ " + Math.round(best).toLocaleString("he-IL") + "<small>שיא</small>";
     }
 
-    // כמו אצל הדינוזאור: המספר מהבהב בכל 100 מטר
+    // כמו אצל הדינוזאור: הניקוד מהבהב 4 פעמים בכל 100 מטר
     function flashScore() {
-      metersEl.classList.remove("flash");
-      void metersEl.offsetWidth;
-      metersEl.classList.add("flash");
+      scoreBlink = 40;
     }
 
     function resetGame() {
@@ -848,10 +924,9 @@
       alive = true;
       deadTimer = 0;
       duckHeld = false;
-      nightT = 0;
-      nightTarget = 0;
-      nextNight = 700;
       nextFlash = 100;
+      scoreBlink = 0;
+      hiScore = readHi();
       clouds = [
         { x: 110, y: 74, s: 1 },
         { x: 420, y: 112, s: 0.72 },
@@ -989,7 +1064,7 @@
       const value = Math.round(money);
       showOverlay(
         "נגמר הסיבוב",
-        "אספת ₪ " + value.toLocaleString("he-IL") + " לאורך " + Math.floor(distance / 10) + " מטר. אפשר להחליף שחקן וצבע.",
+        "אספת ₪ " + value.toLocaleString("he-IL") + " לאורך " + Math.floor(distance / 10) + " מטר. אפשר להחליף שם ולרוץ שוב.",
         "עוד סיבוב"
       );
 
@@ -1007,8 +1082,8 @@
 
     function showSetup() {
       showOverlay(
-        "משחק דינוזאור",
-        "בוחרים שם וצבע לחליפה, ואז קופצים מעל המכשולים ואוספים שטרות ומטבעות.",
+        "דינוזאור",
+        "כותבים שם וקופצים מעל קקטוסים, מתכופפים מתחת לפטרודקטילים ואוספים כסף בדרך.",
         "התחל לרוץ"
       );
     }
@@ -1035,12 +1110,26 @@
       begin();
     }
 
+    // מהפסילה: אם הסיבוב נכנס ללוח השבועי מציעים שם, אחרת מתחילים מיד.
+    function requestRestart() {
+      if (qualifiesForBoard(Math.round(money))) {
+        showGameOver();
+        return;
+      }
+      restart();
+    }
+
     function gameOver() {
       if (!alive) return;
       alive = false;
       OnlineScores.best(ONLINE.game, playerKey(), Math.round(money)).then(applyOnline);
       started = false;
       deadTimer = 30;
+      const score = Math.floor(distance / 10);
+      if (score > hiScore) {
+        hiScore = score;
+        saveHi(score);
+      }
       if (money > best) {
         best = money;
         const data = readBest();
@@ -1052,7 +1141,7 @@
 
     function jump() {
       if (!alive) {
-        restart();
+        requestRestart();
         return;
       }
       if (!started) {
@@ -1123,6 +1212,7 @@
 
     function update() {
       frame++;
+      if (scoreBlink > 0) scoreBlink--;
       runPhase += speed * 0.09;
       bgX -= speed * 0.35;
       world += speed;
@@ -1135,12 +1225,6 @@
         nextFlash = meters + 100;
         flashScore();
       }
-      if (meters >= nextNight) {
-        nextNight = meters + 700;
-        nightTarget = nightTarget ? 0 : 1;
-      }
-      nightT += (nightTarget - nightT) * 0.035;
-
       for (const cloud of clouds) {
         cloud.x -= speed * 0.22;
         if (cloud.x < -90) {
@@ -1202,184 +1286,74 @@
       bills = bills.filter(b => b.x > -80 && !b.got);
     }
 
-    function drawCloud(x, y, s) {
-      const r = Math.round(255 + (150 - 255) * nightT);
-      const g = Math.round(255 + (172 - 255) * nightT);
-      const b = Math.round(255 + (205 - 255) * nightT);
-      ctx.fillStyle = "rgba(" + r + ", " + g + ", " + b + ", " + (0.85 - 0.5 * nightT).toFixed(2) + ")";
-      ctx.beginPath();
-      ctx.arc(x, y, 16 * s, 0, Math.PI * 2);
-      ctx.arc(x + 20 * s, y - 8 * s, 20 * s, 0, Math.PI * 2);
-      ctx.arc(x + 44 * s, y, 15 * s, 0, Math.PI * 2);
-      ctx.fill();
+    /* ---------- גרפיקה: פיקסל-ארט בשני גוונים ---------- */
+
+    const SKY = "#f7f7f7";
+    const PIX = "#535353";
+    const PIX_SOFT = "#b7b7b7";
+
+    function block(x, y, w, h, color) {
+      ctx.fillStyle = color || PIX;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
     }
 
-    function drawBackground() {
-      const n = nightT;
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, lerpColor([238, 246, 242], [20, 27, 40], n));
-      sky.addColorStop(0.6, lerpColor([247, 242, 232], [27, 36, 52], n));
-      sky.addColorStop(1, lerpColor([236, 226, 209], [16, 22, 31], n));
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
+    // פונט פיקסלים 5x7 — ספרות, HI, GAME OVER
+    const GLYPHS = {
+      "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+      "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+      "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+      "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+      "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+      "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+      "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+      "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+      "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+      "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+      "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+      "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+      "G": ["01110", "10001", "10000", "10111", "10001", "10001", "01111"],
+      "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+      "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+      "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+      "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+      "V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+      "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+      " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"]
+    };
 
-      // לילה: כוכבים מהבהבים וירח
-      if (n > 0.02) {
-        ctx.fillStyle = "#f5f8ff";
-        for (let i = 0; i < STARS.length; i++) {
-          const s = STARS[i];
-          ctx.globalAlpha = n * (0.35 + 0.65 * Math.abs(Math.sin(frame * 0.02 + s.p)));
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-          ctx.fill();
+    function textWidth(text, unit, spacing) {
+      const count = text.length;
+      if (!count) return 0;
+      return count * (5 * unit + spacing) - spacing;
+    }
+
+    function drawText(text, x, y, unit, color, spacing) {
+      const gap = spacing === undefined ? unit * 2 : spacing;
+      let cursor = Math.round(x);
+      ctx.fillStyle = color || PIX;
+      for (const character of text) {
+        const glyph = GLYPHS[character] || GLYPHS[" "];
+        for (let row = 0; row < 7; row++) {
+          const line = glyph[row];
+          for (let column = 0; column < 5; column++) {
+            if (line[column] === "1") {
+              ctx.fillRect(cursor + column * unit, Math.round(y) + row * unit, unit, unit);
+            }
+          }
         }
-        ctx.globalAlpha = n;
-        ctx.fillStyle = "#f4f1dd";
-        ctx.beginPath();
-        ctx.arc(566, 86, 26, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = lerpColor([244, 246, 240], [22, 29, 42], n);
-        ctx.beginPath();
-        ctx.arc(553, 75, 23, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        cursor += 5 * unit + gap;
       }
-
-      // גבעות רחוקות
-      const hillOffset = ((bgX * 0.6) % 320 + 320) % 320;
-      ctx.fillStyle = lerpColor([226, 236, 223], [36, 46, 62], n);
-      for (let i = -1; i < 4; i++) {
-        const x = i * 320 + hillOffset;
-        ctx.beginPath();
-        ctx.arc(x + 120, GROUND_Y + 10, 130, Math.PI, 0);
-        ctx.fill();
-      }
-
-      for (const cloud of clouds) drawCloud(cloud.x, cloud.y, cloud.s);
-
-      // קו קרקע
-      const lineColor = lerpColor([31, 111, 91], [168, 192, 222], n);
-      ctx.strokeStyle = lineColor;
-      ctx.globalAlpha = 0.2;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, GROUND_Y);
-      ctx.lineTo(W, GROUND_Y);
-      ctx.stroke();
-
-      // חצץ ואבנים קטנות שמתגלגלות על הקרקע
-      ctx.fillStyle = lineColor;
-      for (let i = 0; i < 26; i++) {
-        const base = (i * 143) % 2600;
-        const x = ((base - (world % 2600) + 2600) % 2600) - 140;
-        const y = GROUND_Y + 14 + ((i * 29) % 18);
-        const w = 3 + ((i * 17) % 12);
-        ctx.globalAlpha = Math.max(0.05, 0.35 - (y - GROUND_Y) * 0.006);
-        ctx.fillRect(x, y, w, 2);
-      }
-      ctx.globalAlpha = 1;
+      return cursor;
     }
 
-    function drawCactus(o) {
-      const n = nightT;
-      const body = lerpColor([47, 125, 95], [126, 170, 152], n);
-      const arm = lerpColor([35, 99, 74], [104, 146, 130], n);
-      const cx = o.x + o.w / 2;
-      const stemW = Math.max(9, Math.round(o.w * 0.44));
-      const armW = Math.max(7, Math.round(stemW * 0.7));
-
-      if (o.arm) {
-        const armY = o.y + o.h * 0.44;
-        const armH = o.h * 0.26;
-        ctx.fillStyle = arm;
-        roundRect(cx - stemW / 2 - armW * 1.9, armY + armW * 0.6, armW * 2, armW, armW / 2);
-        ctx.fill();
-        roundRect(cx - stemW / 2 - armW * 1.9, armY, armW, armH + armW * 0.6, armW / 2);
-        ctx.fill();
-        roundRect(cx + stemW / 2 - armW * 0.1, armY + armW * 0.1, armW * 2, armW, armW / 2);
-        ctx.fill();
-        roundRect(cx + stemW / 2 + armW * 1.2, armY - armH * 0.5, armW, armH + armW * 0.6, armW / 2);
-        ctx.fill();
-      }
-
-      ctx.fillStyle = body;
-      roundRect(cx - stemW / 2, o.y, stemW, o.h, stemW / 2);
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-      roundRect(cx - stemW / 2 + 2, o.y + 4, Math.max(2, stemW * 0.22), o.h - 8, 2);
-      ctx.fill();
-    }
-
-    function drawBird(o) {
-      const c = lerpColor([63, 92, 82], [196, 210, 226], nightT);
-      const wing = Math.sin(frame * 0.22 + o.phase);
-      const cx = o.x + o.w / 2;
-      const cy = o.y + o.h / 2;
-      const bw = o.w * 0.36;
-      const bh = o.h * 0.26;
-
-      ctx.fillStyle = c;
+    function roundRect(x, y, w, h, r) {
       ctx.beginPath();
-      ctx.ellipse(cx, cy, bw, bh, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // מקור
-      ctx.beginPath();
-      ctx.moveTo(cx - bw * 0.8, cy - bh * 0.2);
-      ctx.lineTo(cx - bw * 2.1, cy + bh * 0.1);
-      ctx.lineTo(cx - bw * 0.8, cy + bh * 0.6);
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
       ctx.closePath();
-      ctx.fill();
-
-      // כנפיים מנופפות
-      const lift = wing * o.h * 0.45;
-      ctx.beginPath();
-      ctx.moveTo(cx - bw * 0.2, cy - bh * 0.2);
-      ctx.lineTo(cx + bw * 0.4, cy - bh - lift);
-      ctx.lineTo(cx + bw * 1.1, cy + bh * 0.1);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(cx - bw * 0.1, cy + bh * 0.2);
-      ctx.lineTo(cx + bw * 0.5, cy + bh + lift * 0.7);
-      ctx.lineTo(cx + bw * 1.0, cy + bh * 0.4);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    function drawObstacle(o) {
-      if (o.kind === "bird") drawBird(o);
-      else drawCactus(o);
-    }
-
-    function drawBill(b) {
-      const item = MONEY[b.kind];
-      const img = b.back ? item.backImg : item.frontImg;
-      const bob = Math.sin(b.float) * 3;
-      const box = currentMoneyBox(img);
-      ctx.save();
-      ctx.translate(b.x + 23, b.y + bob);
-      ctx.rotate(Math.sin(b.float * 0.7) * 0.13);
-      ctx.shadowColor = "rgba(40, 70, 90, 0.22)";
-      ctx.shadowBlur = 10;
-      ctx.shadowOffsetY = 6;
-      if (img.complete && img.naturalWidth) {
-        ctx.drawImage(img, -box.w / 2, -box.h / 2, box.w, box.h);
-      } else {
-        ctx.fillStyle = "#cfe3dc";
-        roundRect(-23, -16, 46, 32, 4);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // מתאים את הפריט לתיבה של 46x32 בלי לעוות אותו — המטבע נשאר עגול
-    function currentMoneyBox(img) {
-      if (!img.complete || !img.naturalWidth) return { w: 46, h: 32 };
-      const scale = Math.min(46 / img.naturalWidth, 32 / img.naturalHeight);
-      return { w: img.naturalWidth * scale, h: img.naturalHeight * scale };
     }
 
     function drawPlayer() {
@@ -1413,28 +1387,197 @@
       }
     }
 
+    /* ---------- מכשולים וכסף ---------- */
+
+    function drawCactus(o) {
+      const trunkWidth = Math.max(6, Math.round(o.w * 0.42));
+      const trunkX = Math.round(o.x + (o.w - trunkWidth) / 2);
+      block(trunkX, o.y, trunkWidth, o.h, PIX);
+
+      if (!o.arm) return;
+
+      const armWidth = Math.max(5, Math.round(trunkWidth * 0.7));
+      const leftTop = o.y + Math.round(o.h * 0.3);
+      const leftHeight = Math.round(o.h * 0.32);
+      block(o.x, leftTop, armWidth, leftHeight, PIX);
+      block(o.x, leftTop + leftHeight - 3, trunkX - o.x + armWidth, 3, PIX);
+
+      const rightTop = o.y + Math.round(o.h * 0.45);
+      const rightHeight = Math.round(o.h * 0.24);
+      block(o.x + o.w - armWidth, rightTop, armWidth, rightHeight, PIX);
+      block(trunkX + trunkWidth - 1, rightTop, armWidth + 1, 3, PIX);
+    }
+
+    // פטרודקטיל בשני פריימים: כנפיים למעלה / למטה
+    function drawPterodactyl(o) {
+      const x = Math.round(o.x);
+      const y = Math.round(o.y);
+      const wingsUp = Math.floor(frame / 8) % 2 === 0;
+
+      block(x + 8, y + 12, 24, 6, PIX);      // גוף
+      block(x + 28, y + 10, 9, 6, PIX);      // ראש
+      block(x + 37, y + 11, 7, 3, PIX);      // מקור
+      block(x + 4, y + 15, 6, 3, PIX);       // זנב
+
+      if (wingsUp) {
+        block(x + 14, y + 4, 14, 9, PIX);
+        block(x + 19, y + 1, 6, 5, PIX);
+      } else {
+        block(x + 14, y + 17, 14, 9, PIX);
+        block(x + 19, y + 24, 6, 5, PIX);
+      }
+    }
+
+    function drawObstacle(o) {
+      if (o.kind === "bird") drawPterodactyl(o);
+      else drawCactus(o);
+    }
+
+    function drawBill(b) {
+      const item = MONEY[b.kind];
+      const img = b.back ? item.backImg : item.frontImg;
+      const bob = Math.sin(b.float) * 3;
+      const box = currentMoneyBox(img);
+      ctx.save();
+      ctx.translate(b.x + 23, b.y + bob);
+      ctx.rotate(Math.sin(b.float * 0.7) * 0.13);
+      ctx.shadowColor = "rgba(40, 70, 90, 0.22)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 6;
+      if (img.complete && img.naturalWidth) {
+        ctx.drawImage(img, -box.w / 2, -box.h / 2, box.w, box.h);
+      } else {
+        ctx.fillStyle = "#cfe3dc";
+        roundRect(-23, -16, 46, 32, 4);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // מתאים את הפריט לתיבה של 46x32 בלי לעוות אותו — המטבע נשאר עגול
+    function currentMoneyBox(img) {
+      if (!img.complete || !img.naturalWidth) return { w: 46, h: 32 };
+      const scale = Math.min(46 / img.naturalWidth, 32 / img.naturalHeight);
+      return { w: img.naturalWidth * scale, h: img.naturalHeight * scale };
+    }
+
+    /* ---------- רקע, קרקע וניקוד ---------- */
+
+    function drawCloud(x, y, s) {
+      const unit = 3 * s;
+      block(x, y, unit * 11, unit * 3, PIX_SOFT);
+      block(x + unit * 3, y - unit * 2, unit * 5, unit * 2, PIX_SOFT);
+      block(x + unit * 7, y - unit * 3, unit * 4, unit * 3, PIX_SOFT);
+      block(x - unit * 2, y + unit, unit * 2, unit * 2, PIX_SOFT);
+    }
+
+    // קו קרקע מדברי: בליטות ואבנים נעים יחד עם העולם
+    function drawGround() {
+      block(0, GROUND_Y, W, 2, PIX);
+      for (let i = 0; i < 44; i++) {
+        const base = (i * 97) % 1440;
+        const x = ((base - (world % 1440) + 1440) % 1440) - 120;
+        const kind = i % 4;
+        if (kind === 0) {
+          block(x, GROUND_Y + 2, 10, 2, PIX);
+        } else if (kind === 1) {
+          block(x, GROUND_Y + 2, 4, 2, PIX);
+          block(x + 4, GROUND_Y + 4, 6, 2, PIX);
+        } else if (kind === 2) {
+          block(x, GROUND_Y + 3, 3, 2, PIX);
+        } else {
+          block(x, GROUND_Y + 2, 7, 2, PIX);
+          block(x + 7, GROUND_Y + 4, 3, 2, PIX);
+        }
+      }
+    }
+
+    function drawBackground() {
+      ctx.fillStyle = SKY;
+      ctx.fillRect(0, 0, W, H);
+      for (const cloud of clouds) drawCloud(cloud.x, cloud.y, cloud.s);
+      drawGround();
+    }
+
+    function drawScore() {
+      const score = Math.floor(distance / 10);
+      const bestScore = Math.max(hiScore, score);
+      const label = "HI " + String(bestScore).padStart(5, "0") + " " + String(score).padStart(5, "0");
+      const unit = 2;
+      // הבהוב: 4 כיבויים בכל קפיצה של 100 נקודות
+      if (scoreBlink > 0 && Math.floor(scoreBlink / 5) % 2 === 1) return;
+      const width = textWidth(label, unit, unit * 2);
+      drawText(label, W - 26 - width, 24, unit, PIX, unit * 2);
+    }
+
+    function drawRestartButton(centerX, centerY) {
+      const size = 46;
+      const x = Math.round(centerX - size / 2);
+      const y = Math.round(centerY - size / 2);
+      block(x, y, size, 2, PIX);
+      block(x, y + size - 2, size, 2, PIX);
+      block(x, y, 2, size, PIX);
+      block(x + size - 2, y, 2, size, PIX);
+
+      // חץ מעגלי (אתחול) בפיקסלים
+      block(x + 12, y + 14, 20, 3, PIX);
+      block(x + 29, y + 14, 3, 12, PIX);
+      block(x + 16, y + 26, 16, 3, PIX);
+      block(x + 12, y + 21, 3, 10, PIX);
+      block(x + 7, y + 15, 7, 7, PIX);
+    }
+
+    function drawGameOver() {
+      if (deadTimer > 0) return;
+      const unit = 4;
+      const label = "GAME OVER";
+      const width = textWidth(label, unit, unit * 2);
+      drawText(label, (W - width) / 2, 118, unit, PIX, unit * 2);
+      drawRestartButton(W / 2, 210);
+    }
+
+    // בעת פסילה: עיניים גדולות פעורות ופה פתוח על הפרצוף
+    function drawShock() {
+      const ducking = player.duck && player.onGround;
+      const height = ducking ? 44 : 68;
+      const ratio = (heroImg.naturalWidth / heroImg.naturalHeight) || 0.484;
+      const width = height * ratio;
+      const bottom = player.y + PH + 2;
+      const left = PLAYER_X + PW / 2 - width / 2;
+      const top = bottom - height;
+      const eyeRadius = Math.max(6, width * 0.17);
+      const eyeY = top + height * 0.15 + eyeRadius * 0.5;
+
+      ctx.fillStyle = "#ffffff";
+      for (const dx of [0.3, 0.7]) {
+        ctx.beginPath();
+        ctx.arc(left + width * dx, eyeY, eyeRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#16130f";
+      for (const dx of [0.3, 0.7]) {
+        ctx.beginPath();
+        ctx.arc(left + width * dx, eyeY, eyeRadius * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.ellipse(left + width * 0.5, top + height * 0.29, eyeRadius * 0.5, eyeRadius * 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     function draw() {
       drawBackground();
 
       for (const o of obstacles) drawObstacle(o);
       for (const b of bills) drawBill(b);
 
-      if (deadTimer > 0) {
-        ctx.globalAlpha = 0.55;
-        drawPlayer();
-        ctx.globalAlpha = 1;
-      } else {
-        drawPlayer();
-      }
+      drawPlayer();
+      if (!alive) drawShock();
+      drawScore();
 
-      // שם השחקן מתחת לדמות
-      if (started || !alive) {
-        ctx.fillStyle = "rgba(28, 36, 48, 0.4)";
-        ctx.font = "600 12px 'Segoe UI', Arial";
-        ctx.textAlign = "center";
-        ctx.fillText(playerName || "שחקן", PLAYER_X + PW / 2, GROUND_Y + 24);
-        ctx.textAlign = "right";
-      }
+      if (!alive) drawGameOver();
     }
 
     function loop(now) {
@@ -1450,12 +1593,7 @@
         }
       }
 
-      if (!alive) {
-        if (deadTimer > 0) deadTimer--;
-        else if (overlay.hidden) {
-          showGameOver();
-        }
-      }
+      if (!alive && deadTimer > 0) deadTimer--;
 
       draw();
     }
@@ -1503,6 +1641,15 @@
       }
       showBest();
     }
+
+    nameInput.addEventListener("change", () => {
+      loadPlayer(playerKey());
+    });
+
+    customInput.addEventListener("input", () => {
+      selectColor(customInput.value);
+      draw();
+    });
 
     function setKey(event, down) {
       const key = event.key;
@@ -1603,15 +1750,6 @@
       showBest();
     });
 
-    nameInput.addEventListener("change", () => {
-      loadPlayer(playerKey());
-    });
-
-    customInput.addEventListener("input", () => {
-      selectColor(customInput.value);
-      draw();
-    });
-
     heroImg.addEventListener("load", () => {
       heroSource = null;
       suitCache.clear();
@@ -1624,6 +1762,15 @@
     loadPlayer(playerKey());
     selectColor(color);
     loadOnline();
+    nameInput.addEventListener("change", () => {
+      loadPlayer(playerKey());
+    });
+
+    customInput.addEventListener("input", () => {
+      selectColor(customInput.value);
+      draw();
+    });
+
     resetGame();
     renderLeaders();
     showSetup();

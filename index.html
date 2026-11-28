@@ -4,199 +4,274 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BOBLIL GAMES</title>
+  <meta name="theme-color" content="#e8c170">
+  <link rel="icon" type="image/png" href="assets/bob-icon.png?v=1">
+  <link rel="apple-touch-icon" href="assets/bob-icon.png?v=1">
   <style>
     :root {
-      --ink: #1c2430;
-      --muted: #5c6778;
-      --paper: #f6f3ee;
-      --card: #fffdf9;
-      --accent: #1f6f5b;
-      --accent-soft: #e6f3ee;
-      --line: #e4ddd3;
+      --ink: #16130f;
+      --ink-soft: #4a4238;
+      --muted: #6d6558;
+      --paper: #efeadc;
+      --card: #fbf8f0;
+      --sand: #e8c170;
+      --brick: #c0452b;
+      --rule: 2px solid var(--ink);
+      --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
     }
 
     * {
       box-sizing: border-box;
     }
 
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+      background: var(--paper);
       color: var(--ink);
-      background:
-        radial-gradient(circle at 12% 8%, #efe6d6 0, transparent 36%),
-        radial-gradient(circle at 90% 90%, #dceee7 0, transparent 32%),
-        var(--paper);
-      display: grid;
-      place-items: center;
-      padding: 32px 20px;
+      font-family: "Segoe UI", "Arial Hebrew", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
     }
 
-    main {
-      position: relative;
-      width: min(920px, 100%);
-      min-height: 420px;
+    /* ---------- סרגל עליון: סמל האתר המונפש ---------- */
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px clamp(16px, 4vw, 40px);
       background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 28px;
-      padding: 56px 56px 48px;
-      box-shadow: 0 18px 50px rgba(40, 32, 20, 0.08);
-      overflow: hidden;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 220px;
+      border-bottom: var(--rule);
+    }
+
+    .masthead {
+      display: flex;
       align-items: center;
       gap: 12px;
+      text-decoration: none;
+      color: inherit;
     }
 
-    .mark {
-      display: inline-flex;
-      align-items: center;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-weight: 600;
-      font-size: 0.9rem;
-      padding: 6px 12px;
-      border-radius: 999px;
-      margin-bottom: 20px;
-    }
-
-    h1 {
-      margin: 0 0 16px;
-      font-size: clamp(2.2rem, 5vw, 3.4rem);
-      line-height: 1.15;
-      letter-spacing: -0.02em;
-    }
-
-    /* כותרת המותג: אותיות לטיניות גדולות בגרדיאנט ירוק־זהב */
-    .brand {
-      direction: ltr;
-      text-align: right;
-      font-size: clamp(2.5rem, 8vw, 4.1rem);
-      font-weight: 900;
-      line-height: 0.98;
-      letter-spacing: -0.035em;
+    .masthead-text {
+      font-family: var(--mono);
+      font-size: clamp(0.85rem, 2.2vw, 1.05rem);
+      font-weight: 700;
+      letter-spacing: 0.2em;
       text-transform: uppercase;
-      background: linear-gradient(135deg, #1f6f5b 0%, #2f9b78 52%, #c9a24a 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      -webkit-text-fill-color: transparent;
+      direction: ltr;
+      text-shadow: 3px 3px 0 var(--sand);
     }
 
-    p {
-      margin: 0;
-      font-size: 1.15rem;
-      line-height: 1.7;
-      color: var(--muted);
-      max-width: 34rem;
-    }
-
-    .actions {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 14px;
-      margin-top: 28px;
-    }
-
-    .tile {
+    .badge {
       display: block;
-      border: 1px solid var(--line);
-      border-radius: 16px;
+      flex: none;
+      width: 58px;
+      height: 58px;
       overflow: hidden;
-      background: var(--card);
-      box-shadow: 0 10px 22px rgba(40, 32, 20, 0.1);
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      border: var(--rule);
+      background: var(--sand);
+      box-shadow: 4px 4px 0 var(--ink);
+      transition: transform 90ms ease-out, box-shadow 90ms ease-out;
     }
 
-    .tile img {
+    .badge img {
       display: block;
       width: 100%;
-      height: auto;
-      aspect-ratio: 4 / 3;
+      height: 100%;
       object-fit: cover;
+      animation: badge-bob 2.6s ease-in-out infinite;
     }
 
-    .tile:hover,
-    .tile:focus-visible {
-      transform: translateY(-3px) scale(1.01);
-      box-shadow: 0 16px 32px rgba(40, 32, 20, 0.18);
+    .badge:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0 var(--ink);
     }
 
-    @media (max-width: 460px) {
-      .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .badge:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0 var(--ink);
     }
+
+    @keyframes badge-bob {
+      0%, 100% { transform: translateY(0) rotate(0deg) scale(1.06); }
+      25% { transform: translateY(-3px) rotate(-2.5deg) scale(1.06); }
+      50% { transform: translateY(0) rotate(0deg) scale(1.06); }
+      75% { transform: translateY(-2px) rotate(2.5deg) scale(1.06); }
+    }
+
+    /* ---------- מסגרת ראשית ---------- */
+
+    main {
+      width: min(1080px, 100%);
+      margin: 0 auto;
+      padding: clamp(28px, 5vw, 56px) clamp(16px, 4vw, 40px) clamp(40px, 6vw, 72px);
+      flex: 1;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: clamp(24px, 4vw, 48px);
+      align-items: center;
+      padding-bottom: clamp(28px, 4vw, 44px);
+      border-bottom: var(--rule);
+    }
+
+    .eyebrow {
+      display: inline-block;
+      margin: 0 0 18px;
+      padding: 3px 10px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      direction: ltr;
+      color: var(--ink);
+      background: var(--sand);
+      border: var(--rule);
+    }
+
+    /* כותרת המותג: אותיות מונוספייס ענקיות עם צל קשה */
+    .brand {
+      margin: 0 0 22px;
+      font-family: var(--mono);
+      font-size: clamp(2.6rem, 9vw, 5.6rem);
+      font-weight: 800;
+      line-height: 0.86;
+      letter-spacing: -0.035em;
+      text-transform: uppercase;
+      direction: ltr;
+      text-align: right;
+      text-shadow: 6px 6px 0 var(--sand);
+    }
+
+    .brand span {
+      display: block;
+      color: var(--brick);
+      text-shadow: 6px 6px 0 var(--ink);
+    }
+
+    .lede {
+      margin: 0;
+      max-width: 34ch;
+      color: var(--ink-soft);
+      font-size: 1.02rem;
+    }
+
+    /* ---------- מקשי שליטה ---------- */
+
+    .keys {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 26px;
+    }
+
+    .key {
+      display: inline-grid;
+      place-items: center;
+      min-width: 36px;
+      height: 36px;
+      padding: 0 9px;
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    .keys-note {
+      margin-inline-start: 6px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* ---------- הבמה: האדם והשטרות ---------- */
 
     .stage {
       position: relative;
-      height: 340px;
+      height: 360px;
+      background: var(--sand);
+      border: var(--rule);
+      overflow: hidden;
     }
 
     .person {
       position: absolute;
-      left: 6px;
-      bottom: 4px;
+      left: 10px;
+      bottom: 0;
       width: 180px;
-      height: 334px;
-      filter: drop-shadow(0 14px 24px rgba(40, 32, 20, 0.2));
+      height: 340px;
     }
 
-    /* הגוף מחליפת החום, והפנים של האדם (כולל הזקן) מודבקות עליו */
     .person img {
       display: block;
-      height: 330px;
+      height: 336px;
       width: auto;
     }
 
-    /* נקודת הזריקה — היד שלו */
     .bills {
       position: absolute;
-      left: 148px;
-      bottom: 81px;
+      left: 150px;
+      bottom: 84px;
       width: 0;
       height: 0;
       z-index: 7;
     }
 
-    /* הבזק קטן ביד ברגע הזריקה */
     .flick {
       position: absolute;
-      left: -16px;
-      top: -16px;
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(255, 240, 205, 0.95), rgba(255, 240, 205, 0));
-      animation: flick 1.35s ease-out infinite;
+      left: -10px;
+      top: -10px;
+      width: 20px;
+      height: 20px;
+      background: var(--brick);
+      border: var(--rule);
+      opacity: 0;
+      animation: flick 1.35s steps(1, end) infinite;
     }
 
     .flick::before,
     .flick::after {
       content: "";
       position: absolute;
-      left: 26px;
+      left: 22px;
       top: 50%;
-      width: 30px;
+      width: 26px;
       height: 2px;
-      border-radius: 2px;
-      background: linear-gradient(90deg, rgba(31, 111, 91, 0.6), rgba(31, 111, 91, 0));
+      background: var(--ink);
       transform-origin: left center;
-      animation: dash 1.35s ease-out infinite;
+      opacity: 0;
+      animation: dash 1.35s steps(1, end) infinite;
     }
 
-    .flick::before { --r: -24deg; transform: rotate(-24deg); }
-    .flick::after { --r: 12deg; transform: rotate(12deg); animation-delay: 0.06s; }
+    .flick::before { transform: rotate(-24deg); }
+    .flick::after { transform: rotate(12deg); animation-delay: 0.06s; }
 
     .bill {
       position: absolute;
       margin: -27px 0 0 -52px;
       width: 104px;
       height: 54px;
-      border-radius: 4px;
+      border: var(--rule);
       background-image: url("assets/bill-200-front.webp");
       background-size: 100% 100%;
       background-repeat: no-repeat;
-      box-shadow: 0 10px 20px rgba(40, 70, 90, 0.22);
+      box-shadow: 4px 4px 0 var(--ink);
       opacity: 0;
       animation: fly 1.35s linear infinite;
       animation-delay: var(--d);
@@ -206,22 +281,20 @@
       background-image: url("assets/bill-200-back.webp");
     }
 
-
     @keyframes flick {
-      0% { opacity: 0; transform: scale(0.35); }
-      5% { opacity: 1; transform: scale(1); }
-      18% { opacity: 0; transform: scale(1.55); }
-      100% { opacity: 0; transform: scale(1.55); }
+      0% { opacity: 0; transform: scale(0.4); }
+      4% { opacity: 1; transform: scale(1); }
+      22% { opacity: 0; transform: scale(1); }
+      100% { opacity: 0; }
     }
 
     @keyframes dash {
       0%, 3% { opacity: 0; transform: translateX(0) rotate(var(--r, 0deg)) scaleX(0.3); }
-      11% { opacity: 0.85; }
-      24% { opacity: 0; transform: translateX(20px) rotate(var(--r, 0deg)) scaleX(1); }
+      11% { opacity: 1; }
+      24% { opacity: 0; transform: translateX(18px) rotate(var(--r, 0deg)) scaleX(1); }
       100% { opacity: 0; }
     }
 
-    /* השטר יוצא מהיד, מסתובב באוויר ונסוג */
     @keyframes fly {
       0% {
         opacity: 0;
@@ -238,26 +311,121 @@
       }
     }
 
-    @media (max-width: 720px) {
-      main {
+    /* ---------- רשימת המשחקים: תמונות בלבד ---------- */
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: clamp(28px, 4vw, 40px) 0 clamp(18px, 3vw, 26px);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+    }
+
+    .section-title::after {
+      content: "";
+      flex: 1;
+      height: 2px;
+      background: var(--ink);
+    }
+
+    .games {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      position: relative;
+      display: block;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 6px 6px 0 var(--ink);
+      transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+    }
+
+    .card img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      background: var(--sand);
+    }
+
+    .card-num {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 1px 7px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      background: var(--card);
+      border: var(--rule);
+    }
+
+    .card:hover,
+    .card:focus-visible {
+      transform: translate(-2px, -2px);
+      box-shadow: 8px 8px 0 var(--ink);
+      outline: none;
+    }
+
+    .card:focus-visible {
+      outline: 2px solid var(--brick);
+      outline-offset: 3px;
+    }
+
+    .card:active {
+      transform: translate(4px, 4px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    /* ---------- תחתית ---------- */
+
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px clamp(16px, 4vw, 40px);
+      border-top: var(--rule);
+      background: var(--card);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* ---------- רספונסיבי ---------- */
+
+    @media (max-width: 860px) {
+      .hero {
         grid-template-columns: 1fr;
-        padding: 36px 24px 28px;
-        min-height: 0;
+        align-items: start;
       }
 
       .stage {
-        height: 280px;
         order: -1;
+        height: 300px;
+        max-width: 340px;
       }
 
       .person {
-        transform: scale(0.84);
+        transform: scale(0.82);
         transform-origin: bottom left;
       }
 
       .bills {
-        left: 125px;
-        bottom: 65px;
+        left: 124px;
+        bottom: 70px;
       }
 
       .bill {
@@ -283,46 +451,111 @@
         transform: translate(var(--tx, 190px), var(--rise)) rotate(215deg) scale(1);
       }
     }
+
+    @media (max-width: 460px) {
+      .games {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .badge {
+        width: 48px;
+        height: 48px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .badge img,
+      .bill,
+      .flick,
+      .flick::before,
+      .flick::after {
+        animation: none;
+      }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <div>
-      <div class="mark">עמוד הבית</div>
-      <h1 class="brand">BOBLIL GAMES</h1>
-      <p>חמישה משחקי דפדפן קטנים. בחרו משחק ולחצו על התמונה כדי להתחיל.</p>
-      <div class="actions">
-        <a class="tile" href="maze.html?v=9" aria-label="מבוך">
-          <img src="assets/tile-maze.webp?v=1" alt="מבוך" loading="lazy">
-        </a>
-        <a class="tile" href="tetris.html" aria-label="טטריס">
-          <img src="assets/tile-tetris.webp?v=1" alt="טטריס" loading="lazy">
-        </a>
-        <a class="tile" href="snake.html" aria-label="סנייק">
-          <img src="assets/tile-snake.webp?v=1" alt="סנייק" loading="lazy">
-        </a>
-        <a class="tile" href="runner.html" aria-label="משחק דינוזאור">
-          <img src="assets/tile-runner.webp?v=1" alt="משחק דינוזאור" loading="lazy">
-        </a>
-        <a class="tile" href="doodle.html" aria-label="דודלג'אמפ">
-          <img src="assets/tile-doodle.webp?v=1" alt="דודלג'אמפ" loading="lazy">
-        </a>
-      </div>
-    </div>
+  <header class="topbar">
+    <a class="masthead" href="index.html" aria-label="BOBLIL GAMES — עמוד הבית">
+      <span class="badge">
+        <img src="assets/bob-icon.png?v=1" alt="">
+      </span>
+      <span class="masthead-text">BobliL Games</span>
+    </a>
+  </header>
 
-    <div class="stage" aria-hidden="true">
-      <div class="bills">
-        <div class="flick"></div>
-        <div class="bill" style="--d: 0s; --rise: -8px; --tx: 300px;"></div>
-        <div class="bill back" style="--d: 0.27s; --rise: 18px; --tx: 250px;"></div>
-        <div class="bill" style="--d: 0.54s; --rise: 2px; --tx: 320px;"></div>
-        <div class="bill back" style="--d: 0.81s; --rise: 24px; --tx: 235px;"></div>
-        <div class="bill" style="--d: 1.08s; --rise: -18px; --tx: 285px;"></div>
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Arcade</p>
+        <h1 class="brand">BobliL<span>Games</span></h1>
+        <p class="lede">
+          משחקי דפדפן קטנים ומדויקים, מצוירים מאפס על קנבס — בלי התקנה ובלי טעינה.
+        </p>
+        <div class="keys">
+          <span class="key">←</span>
+          <span class="key">→</span>
+          <span class="key">↑</span>
+          <span class="key">רווח</span>
+          <span class="keys-note">שליטה</span>
+        </div>
       </div>
-      <div class="person">
-        <img src="assets/hero.png" alt="">
+
+      <div class="stage" aria-hidden="true">
+        <div class="bills">
+          <div class="flick"></div>
+          <div class="bill" style="--d: 0s; --rise: -8px; --tx: 300px;"></div>
+          <div class="bill back" style="--d: 0.27s; --rise: 18px; --tx: 250px;"></div>
+          <div class="bill" style="--d: 0.54s; --rise: 2px; --tx: 320px;"></div>
+          <div class="bill back" style="--d: 0.81s; --rise: 24px; --tx: 235px;"></div>
+          <div class="bill" style="--d: 1.08s; --rise: -18px; --tx: 285px;"></div>
+        </div>
+        <div class="person">
+          <img src="assets/hero.png" alt="">
+        </div>
       </div>
-    </div>
+    </section>
+
+    <h2 class="section-title">המשחקים</h2>
+
+    <ul class="games">
+      <li>
+        <a class="card" href="maze.html?v=18" aria-label="מבוך">
+          <span class="card-num">01</span>
+          <img src="assets/tile-maze.webp?v=1" alt="" loading="lazy">
+        </a>
+      </li>
+      <li>
+        <a class="card" href="tetris.html" aria-label="טטריס">
+          <span class="card-num">02</span>
+          <img src="assets/tile-tetris.webp?v=1" alt="" loading="lazy">
+        </a>
+      </li>
+      <li>
+        <a class="card" href="snake.html" aria-label="סנייק">
+          <span class="card-num">03</span>
+          <img src="assets/tile-snake.webp?v=1" alt="" loading="lazy">
+        </a>
+      </li>
+      <li>
+        <a class="card" href="runner.html?v=4" aria-label="משחק דינוזאור">
+          <span class="card-num">04</span>
+          <img src="assets/tile-runner.webp?v=1" alt="" loading="lazy">
+        </a>
+      </li>
+      <li>
+        <a class="card" href="doodle.html?v=3" aria-label="דודלג'אמפ">
+          <span class="card-num">05</span>
+          <img src="assets/tile-doodle.webp?v=1" alt="" loading="lazy">
+        </a>
+      </li>
+    </ul>
   </main>
+
+  <footer>
+    <span>BobliL Games</span>
+    <span>חצים · רווח לקפיצה</span>
+  </footer>
 </body>
 </html>

@@ -27,10 +27,17 @@
   const PH = 32;
   const COYOTE = 6;      // פריימים שאפשר עוד לקפוץ אחרי שירדת מקצה
   const BUFFER = 7;      // פריימים שנשמרת לחיצת קפיצה מוקדמת
-  const RESPAWN = 11;    // ≈0.18 שניות עד חזרה לחיים
+  const HITSTOP = 6;     // ≈100ms קפיאה מלאה ברגע הפגיעה
+  const RESPAWN = 38;    // אנימציית מוות שלמה: קפיאה, פיצוץ ורעידת מסך
   const NEXT = 26;       // השהיה קצרה לפני השלב הבא
 
   const LEVELS = window.MazeLevels || [];
+
+  // פלטה שטוחה בסגנון Level Devil: חול, דיו וקרם. בלי גרדיאנטים ובלי הצללות.
+  const SAND = "#e8c170";
+  const SAND_LINE = "#dcb35f";
+  const INK = "#2b1b17";
+  const CREAM = "#fbf8f0";
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
@@ -74,7 +81,6 @@
   let frame = 0;
   let state = "play";          // play | dead | clear | finished
   let stateTimer = 0;
-  let hintTimer = 0;
   let started = false;
 
   // ספיד ראן: ריצה על 25 או 50 השלבים הראשונים, עם טיימר שלא נעצר בפסילה
@@ -97,6 +103,12 @@
   let jumpHeld = false;   // המקש עוד לחוץ ⇒ הקפיצה גבוהה
   let jumpFlip = false;   // שלב שמהפך מקשים בכל קפיצה
   let blinkShow = 0;      // פריימים שבהם פלטפורמות הזיכרון נראות
+
+  // אפקטים חזותיים בלבד: פיצוץ המוות, רעידת מסך ומעיכה בנחיתה
+  let particles = [];
+  let shake = { power: 0, frames: 0 };
+  let wasOnGround = true;
+  let landFrames = 0;
 
   function clamp(value, min, max) {
     return value < min ? min : value > max ? max : value;
@@ -137,6 +149,8 @@
       toggleTimer: 0,
       hasKey: false,
       quiet: 0,
+      quietX: 0,
+      quietY: 0,
       patienceDone: false,
       downpour: false,
       lastSpring: -1,
@@ -144,6 +158,7 @@
       ceil: def.ceil ? { y: def.ceil[0], speed: def.ceil[1] || 0.7, on: !!def.ceil[2] } : null,
       clone: def.clone || null,
       reverseZone: null,
+      reverseDone: false,
       buttonReverse: false,
       moved: false,
       goal: null,
@@ -169,7 +184,8 @@
             power: d.power || 13, tx: d.tx, zone: d.zone,
             alert: d.zone ? { x: d.zone[0], y: d.zone[1], w: d.zone[2], h: d.zone[3] } : null,
             dormant: !!d.dormant, delay: d.delay || 0,
-            up: armedFromStart ? 1 : 0, armed: armedFromStart, wait: 0
+            up: armedFromStart ? 1 : 0, pop: armedFromStart ? 1 : 0,
+            armed: armedFromStart, wait: 0
           });
           break;
         }
@@ -239,7 +255,8 @@
         case "saw":
           world.saws.push({
             x0: d.x, x: d.x, y: d.y, baseY: d.y, w: d.w || 46, h: d.h || 46,
-            range: d.range || 128, speed: d.speed || 2, dir: 1, vy: 0, air: false
+            range: d.range === undefined ? 128 : d.range,
+            speed: d.speed === undefined ? 2 : d.speed, dir: 1, vy: 0, air: false
           });
           break;
         case "fallsaw":
@@ -295,7 +312,10 @@
     frame = 0;
     state = "play";
     stateTimer = 0;
-    hintTimer = LEVELS[levelIndex].hint ? 150 : 0;
+    particles = [];
+    shake = { power: 0, frames: 0 };
+    wasOnGround = true;
+    landFrames = 0;
     jumpBuffer = 0;
     jumpFlip = false;
     blinkShow = 0;
@@ -360,7 +380,39 @@
     stateTimer = RESPAWN;
     totalDeaths++;
     writeNum(KEY_DEATHS, totalDeaths + 1);
+    burst();
+    shake = { power: 15, frames: 25 };
     emit();
+  }
+
+  /** מפזר 15 ריבועים מנקודת הפגיעה — חזותי בלבד, ללא נגיעה בפיזיקה. */
+  function burst() {
+    particles = [];
+    for (let i = 0; i < 15; i++) {
+      const angle = (i / 15) * Math.PI * 2 + Math.random() * 0.6;
+      const speed = 1.6 + Math.random() * 5;
+      particles.push({
+        x: player.x + PW / 2 + (Math.random() - 0.5) * PW,
+        y: player.y + PH / 2 + (Math.random() - 0.5) * PH,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 3.2,
+        size: 4 + Math.random() * 4,
+        spin: Math.random() * Math.PI,
+        spinSpeed: (Math.random() - 0.5) * 0.4,
+        tone: i % 5 === 0 ? CREAM : INK
+      });
+    }
+  }
+
+  /** מקדם את החלקיקים ואת רעידת המסך. נקרא רק אחרי ה־hit-stop. */
+  function updateDeath() {
+    for (const p of particles) {
+      p.vy += 0.62;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.spin += p.spinSpeed;
+    }
+    if (shake.frames > 0) shake.frames--;
   }
 
   function complete() {
@@ -471,7 +523,11 @@
         s.wait = s.delay;
       }
       if (s.wait > 0) s.wait--;
-      else s.up = Math.min(1, s.up + 0.14);
+      else {
+        s.up = Math.min(1, s.up + 0.14);
+        // הופעה חזותית מהירה (3 פריימים); טווח הפגיעה נשאר כמו שהיה
+        s.pop = Math.min(1, s.pop + 0.34);
+      }
     }
 
     // רצפות מתפוררות או מחליקות
@@ -554,16 +610,17 @@
       }
     }
 
-    // היפוך מקשים: נדלק בכניסה לאזור, כבה ביציאה מצדו הימני
-    if (!level.reverseZone) {
+    // היפוך מקשים: קורה פעם אחת באמצע האזור, וממשיך עד סוף השלב
+    if (!level.reverseDone) {
       for (const z of level.zones) {
-        if (z.kind === "reverse" && overlap(player, z)) {
+        if (z.kind !== "reverse") continue;
+        if (player.x + PW / 2 >= z.x + z.w / 2) {
           level.reverseZone = z;
+          level.reverseDone = true;
+          level.flash = { text: "המקשים התהפכו!", timer: 120 };
           break;
         }
       }
-    } else if (player.x > level.reverseZone.x + level.reverseZone.w - 4) {
-      level.reverseZone = null;
     }
 
     // קיר רודף
@@ -719,8 +776,13 @@
     else player.coyote = Math.max(0, player.coyote - 1);
 
     if (level.def.patience) {
-      const anyInput = keys.left || keys.right || jumpBuffer > 0;
-      level.quiet = anyInput ? 0 : level.quiet + 1;
+      // "עמידה במקום" נמדדת לפי תזוזה בפועל ולא לפי מקש לחוץ: מי שמחזיק
+      // ימינה כשהוא חסום בקיר עדיין עומד, אחרת הקיר לא נפתח אף פעם.
+      const movedNow = Math.abs(player.x - level.quietX) > 0.5 ||
+        Math.abs(player.y - level.quietY) > 0.5;
+      level.quiet = movedNow ? 0 : level.quiet + 1;
+      level.quietX = player.x;
+      level.quietY = player.y;
       if (!level.patienceDone && level.quiet >= level.def.patience.frames) {
         level.patienceDone = true;
         for (const w of level.walls) if (w.patience) w.gone = true;
@@ -925,163 +987,364 @@
 
   /* ---------- ציור ---------- */
 
-  function roundRect(x, y, w, h, r) {
+  /* ---------- ציור ---------- */
+
+  const SHAKE_PAD = 18;
+
+  function drawBackground() {
+    ctx.fillStyle = SAND;
+    ctx.fillRect(-SHAKE_PAD, -SHAKE_PAD, W + SHAKE_PAD * 2, H + SHAKE_PAD * 2);
+
+    // רשת חול כהה בקווים שטוחים — בלי גרדיאנט ובלי הצללה
+    ctx.strokeStyle = SAND_LINE;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
+    for (let x = 0; x <= W; x += 40) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, H);
+    }
+    for (let y = 0; y <= H; y += 40) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(W, y + 0.5);
+    }
+    ctx.stroke();
   }
 
   function drawSlab(x, y, w, h) {
-    ctx.fillStyle = "#1f6f5b";
-    roundRect(x, y, w, h, 6);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.3)";
-    roundRect(x + 6, y + 3, Math.max(4, w - 12), 3, 2);
-    ctx.fill();
+    if (w <= 0 || h <= 0) return;
+    ctx.fillStyle = INK;
+    ctx.fillRect(x, y, w, h);
   }
 
   function drawSpikes(s) {
-    if (s.up <= 0.02) {
-      ctx.fillStyle = "rgba(28, 36, 48, 0.14)";
-      ctx.fillRect(s.x, s.dir === "down" ? s.y : s.y - 3, s.w, 3);
-      return;
-    }
-    const len = s.h * s.up;
-    const teeth = Math.max(2, Math.round(s.w / 16));
+    const shown = s.pop === undefined ? s.up : s.pop;
+    if (shown <= 0.02) return;
+    const len = s.h * shown;
+    const teeth = Math.max(2, Math.round(s.w / 14));
     const tw = s.w / teeth;
-    const base = s.dir === "down" ? s.y : s.y;
+    const base = s.y;
     const tip = s.dir === "down" ? s.y + len : s.y - len;
-    ctx.fillStyle = "#b4483c";
+
+    ctx.fillStyle = INK;
+    ctx.beginPath();
     for (let i = 0; i < teeth; i++) {
-      ctx.beginPath();
-      ctx.moveTo(s.x + i * tw, base);
-      ctx.lineTo(s.x + i * tw + tw / 2, tip);
-      ctx.lineTo(s.x + (i + 1) * tw, base);
+      const left = s.x + i * tw;
+      ctx.moveTo(left, base);
+      ctx.lineTo(left + tw / 2, tip);
+      ctx.lineTo(left + tw, base);
       ctx.closePath();
-      ctx.fill();
     }
-    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
-    const sign = s.dir === "down" ? 1 : -1;
-    for (let i = 0; i < teeth; i++) {
-      ctx.beginPath();
-      ctx.moveTo(s.x + i * tw + tw / 2, tip);
-      ctx.lineTo(s.x + i * tw + tw / 2 + tw * 0.16, base + sign * 0);
-      ctx.lineTo(s.x + i * tw + tw / 2 + tw * 0.34, base);
-      ctx.closePath();
-      ctx.fill();
-    }
+    ctx.fill();
+
+    // קו בסיס דק שמראה איפה הדוקרנים יושבים גם כשהם מכווצים
+    ctx.fillStyle = INK;
+    ctx.fillRect(s.x, s.dir === "down" ? s.y - 2 : s.y, s.w, 2);
   }
 
   function drawCrusher(c) {
-    ctx.fillStyle = "#8a5a44";
-    roundRect(c.x, c.y, c.w, c.h, 6);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-    roundRect(c.x + 6, c.y + 5, c.w - 12, 4, 2);
-    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+
+    ctx.fillStyle = CREAM;
     if (c.look === "spike") {
       const teeth = Math.max(2, Math.round(c.w / 14));
       const tw = c.w / teeth;
-      ctx.fillStyle = "#b4483c";
-      for (let i = 0; i < teeth; i++) {
-        ctx.beginPath();
-        ctx.moveTo(c.x + i * tw, c.y + c.h);
-        ctx.lineTo(c.x + i * tw + tw / 2, c.y + c.h + 12);
-        ctx.lineTo(c.x + (i + 1) * tw, c.y + c.h);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else {
-      ctx.fillStyle = "#b4483c";
       ctx.beginPath();
-      ctx.moveTo(c.x + c.w / 2 - 9, c.y + c.h);
-      ctx.lineTo(c.x + c.w / 2 + 9, c.y + c.h);
-      ctx.lineTo(c.x + c.w / 2, c.y + c.h - 10);
+      for (let i = 0; i < teeth; i++) {
+        const left = c.x + i * tw;
+        ctx.moveTo(left + 1, c.y + c.h);
+        ctx.lineTo(left + tw / 2, c.y + c.h + 9);
+        ctx.lineTo(left + tw - 1, c.y + c.h);
+        ctx.closePath();
+      }
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(c.x + c.w / 2 - 8, c.y + c.h - 11);
+      ctx.lineTo(c.x + c.w / 2 + 8, c.y + c.h - 11);
+      ctx.lineTo(c.x + c.w / 2, c.y + c.h);
       ctx.closePath();
       ctx.fill();
     }
   }
 
   function drawDoor(g) {
-    ctx.fillStyle = "#c9a24a";
-    roundRect(g.x - 4, g.y - 4, g.w + 8, g.h + 4, 8);
-    ctx.fill();
-    ctx.fillStyle = "#21372f";
-    roundRect(g.x, g.y, g.w, g.h, 5);
-    ctx.fill();
-    ctx.fillStyle = "#c9a24a";
-    ctx.beginPath();
-    ctx.arc(g.x + g.w * 0.72, g.y + g.h * 0.55, 2.4, 0, Math.PI * 2);
-    ctx.fill();
+    // מסגרת דיו עבה ופנים קרם — דלת שאפשר לזהות מהצד השני של המסך
+    ctx.fillStyle = INK;
+    ctx.fillRect(g.x - 5, g.y - 5, g.w + 10, g.h + 10);
+    ctx.fillStyle = CREAM;
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+
+    ctx.fillStyle = INK;
+    ctx.fillRect(g.x + g.w - 13, g.y + g.h * 0.52 - 3, 6, 6);
+
+    // דלת נעולה: פס רוחבי עם חור מפתח, עד שהמפתח ביד
+    if (g.locked && level && !level.hasKey) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(g.x, g.y + g.h * 0.34, g.w, 10);
+      ctx.fillStyle = CREAM;
+      ctx.fillRect(g.x + g.w / 2 - 2, g.y + g.h * 0.34 + 3, 4, 4);
+    }
   }
 
   function drawChase(c) {
-    if (c.x > 0) {
-      ctx.fillStyle = "rgba(28, 36, 48, 0.13)";
-      ctx.fillRect(0, 0, Math.max(0, c.x - 34), H);
-    }
+    ctx.fillStyle = INK;
+    ctx.fillRect(c.x - 44, 0, 44, H);
+    ctx.fillStyle = CREAM;
     const teeth = 16;
     const th = H / teeth;
-    ctx.fillStyle = "#8a5a44";
-    ctx.fillRect(c.x - 44, 0, 10, H);
-    ctx.fillStyle = "#b4483c";
+    ctx.beginPath();
     for (let i = 0; i < teeth; i++) {
-      ctx.beginPath();
-      ctx.moveTo(c.x - 36, i * th);
+      ctx.moveTo(c.x - 13, i * th);
       ctx.lineTo(c.x, i * th + th / 2);
-      ctx.lineTo(c.x - 36, (i + 1) * th);
+      ctx.lineTo(c.x - 13, (i + 1) * th);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+
+  function drawSpring(s) {
+    if (s.hidden && !s.seen) return;
+    ctx.fillStyle = INK;
+    ctx.fillRect(s.x, s.y - 8, s.w, 8);
+    ctx.fillStyle = CREAM;
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(s.x + 3 + i * (s.w / 3), s.y - 6, s.w / 6, 2);
+    }
+  }
+
+  function drawButton(b) {
+    ctx.fillStyle = INK;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = CREAM;
+    const lift = b.pressed ? 1 : 3;
+    ctx.fillRect(b.x + 3, b.y + 3 + lift, Math.max(2, b.w - 6), Math.max(2, b.h - 6 - lift));
+  }
+
+  function drawGate(g) {
+    // החריץ מסומן תמיד, והקיר עצמו רק כשהוא סגור
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(g.x, g.y, g.w, g.h);
+    if (!g.open) drawSlab(g.x, g.y, g.w, g.h);
+  }
+
+  function drawBall(b) {
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // שיניים בכיוון הסיבוב
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + frame * 0.12;
+      const half = 0.12;
+      ctx.beginPath();
+      ctx.moveTo(b.x + Math.cos(a - half) * (b.r - 1), b.y + Math.sin(a - half) * (b.r - 1));
+      ctx.lineTo(b.x + Math.cos(a) * (b.r + 8), b.y + Math.sin(a) * (b.r + 8));
+      ctx.lineTo(b.x + Math.cos(a + half) * (b.r - 1), b.y + Math.sin(a + half) * (b.r - 1));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = CREAM;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, Math.max(2, b.r * 0.22), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawSaw(s) {
+    const r = s.w / 2;
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + frame * 0.09;
+      const half = 0.13;
+      ctx.beginPath();
+      ctx.moveTo(s.x + Math.cos(a - half) * r, s.y + Math.sin(a - half) * r);
+      ctx.lineTo(s.x + Math.cos(a) * (r + 8), s.y + Math.sin(a) * (r + 8));
+      ctx.lineTo(s.x + Math.cos(a + half) * r, s.y + Math.sin(a + half) * r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = CREAM;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, Math.max(2, r * 0.24), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawFallSaw(f) {
+    ctx.fillStyle = INK;
+    ctx.fillRect(f.x + 8, f.y, f.w - 16, 8);
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(f.x + i * (f.w / 3), f.y + 8);
+      ctx.lineTo(f.x + (i + 0.5) * (f.w / 3), f.y + f.h);
+      ctx.lineTo(f.x + (i + 1) * (f.w / 3), f.y + 8);
       ctx.closePath();
       ctx.fill();
     }
   }
 
-  function drawSpring(s) {
-    if (s.hidden && !s.seen) return;
-    ctx.fillStyle = "#c9a24a";
-    roundRect(s.x, s.y - 6, s.w, 10, 3);
+  function drawKey(k) {
+    const y = k.y + k.h / 2;
+    ctx.fillStyle = INK;
+    ctx.fillRect(k.x + 9, y - 3, k.w - 9, 6);
+    ctx.fillRect(k.x + k.w - 12, y + 3, 4, 6);
+    ctx.fillRect(k.x + k.w - 20, y + 3, 4, 6);
+    ctx.beginPath();
+    ctx.arc(k.x + 9, y, 9, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(28, 36, 48, 0.25)";
-    for (let i = 0; i < 3; i++) {
-      ctx.fillRect(s.x + 3 + i * (s.w / 3), s.y - 4, s.w / 6, 2);
-    }
-  }
-
-  function drawButton(b) {
-    ctx.fillStyle = b.pressed ? "#1f6f5b" : "#c9a24a";
-    roundRect(b.x, b.y, b.w, b.h, 5);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
-    roundRect(b.x + 4, b.y + 3, Math.max(4, b.w - 8), 3, 2);
+    ctx.fillStyle = SAND;
+    ctx.beginPath();
+    ctx.arc(k.x + 9, y, 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  function draw() {
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#fbf8f2");
-    bg.addColorStop(1, "#ece2d1");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+  function drawSign(s) {
+    ctx.font = "700 16px ui-monospace, 'Cascadia Mono', Consolas, monospace";
+    ctx.textAlign = "center";
+    const width = ctx.measureText(s.text).width + 16;
+    ctx.fillStyle = CREAM;
+    ctx.fillRect(s.x - width / 2, s.y - 20, width, 26);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(s.x - width / 2 + 1, s.y - 19, width - 2, 24);
+    ctx.fillStyle = INK;
+    ctx.fillText(s.text, s.x, s.y - 2);
+    ctx.textAlign = "start";
+  }
 
-    ctx.strokeStyle = "rgba(28, 36, 48, 0.05)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 40) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    for (let y = 0; y < H; y += 40) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
+  /* ---------- שחקן: פרצוף קיים, תנועה חדשה ---------- */
+
+  function drawPlayer() {
+    if (!player) return;
+
+    if (player.onGround && !wasOnGround) landFrames = 7;
+    wasOnGround = player.onGround;
+    if (landFrames > 0) landFrames--;
+
+    let scaleX = 1;
+    let scaleY = 1;
+    if (!player.onGround) {
+      // מתיחה באוויר לפי מהירות הנפילה / העלייה
+      const stretch = Math.min(1, Math.abs(player.vy) / 13);
+      scaleY = 1 + 0.2 * stretch;
+      scaleX = 1 - 0.15 * stretch;
+    } else if (landFrames > 0) {
+      // מעיכה קצרה ברגע הנחיתה
+      const squash = landFrames / 7;
+      scaleY = 1 - 0.3 * squash;
+      scaleX = 1 + 0.24 * squash;
     }
 
+    const walking = player.onGround && Math.abs(player.vx) > 0.4;
+    const bob = walking ? Math.sin(frame * 0.5) * 1.6 : 0;
+    const direction = player.face < 0 ? -1 : 1;
+
+    ctx.save();
+    // העוגן בתחתית הגוף: המעיכה והמתיחה לא מזיזות את הרגליים מהקרקע
+    ctx.translate(player.x + PW / 2, player.y + PH + bob);
+    ctx.scale(scaleX * direction, scaleY);
+
+    if (face.complete && face.naturalWidth) {
+      const side = Math.min(face.naturalWidth, face.naturalHeight);
+      const sourceX = (face.naturalWidth - side) / 2;
+      const sourceY = (face.naturalHeight - side) / 2;
+      ctx.drawImage(
+        face,
+        sourceX, sourceY, side, side,
+        -PW / 2, -PH, PW, PH
+      );
+    } else {
+      ctx.fillStyle = CREAM;
+      ctx.fillRect(-PW / 2, -PH, PW, PH);
+    }
+
+    ctx.restore();
+  }
+
+  /* ---------- חלקיקים, רעידה והודעות ---------- */
+
+  function exploded() {
+    return state === "dead" && RESPAWN - stateTimer > HITSTOP;
+  }
+
+  function shakeOffset() {
+    if (shake.frames <= 0) return { x: 0, y: 0 };
+    const falloff = shake.frames / 25;
+    return {
+      x: (Math.random() - 0.5) * shake.power * falloff,
+      y: (Math.random() - 0.5) * shake.power * falloff
+    };
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.spin);
+      ctx.fillStyle = p.tone;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      ctx.restore();
+    }
+  }
+
+  function drawDark() {
+    if (!level.def.dark || !player) return;
+    // חור אור עם קצה חד — שטוח, בלי גרדיאנט
+    ctx.beginPath();
+    ctx.rect(-SHAKE_PAD, -SHAKE_PAD, W + SHAKE_PAD * 2, H + SHAKE_PAD * 2);
+    ctx.arc(player.x + PW / 2, player.y + PH / 2, 104, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(20, 14, 10, 0.94)";
+    ctx.fill("evenodd");
+  }
+
+  function drawPlate(text, centerY, fontSize) {
+    ctx.font = "700 " + fontSize + "px ui-monospace, 'Cascadia Mono', Consolas, monospace";
+    ctx.textAlign = "center";
+    const width = Math.max(90, ctx.measureText(text).width + 34);
+    const height = fontSize + 18;
+    const x = (W - width) / 2;
+    const y = centerY - height / 2;
+    ctx.fillStyle = CREAM;
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1.5, y + 1.5, width - 3, height - 3);
+    ctx.fillStyle = INK;
+    ctx.fillText(text, W / 2, centerY + fontSize * 0.36);
+    ctx.textAlign = "start";
+  }
+
+  function drawMessages() {
+    if (level.flash.timer > 0) {
+      ctx.globalAlpha = Math.min(1, level.flash.timer / 45);
+      drawPlate(level.flash.text, 60, 18);
+      ctx.globalAlpha = 1;
+    }
+    if (state === "clear") {
+      ctx.globalAlpha = Math.min(1, stateTimer / 12);
+      drawPlate("עברת!", H / 2 - 30, 24);
+      ctx.globalAlpha = 1;
+    }
+    if (state === "dead" && !exploded()) {
+      // הבזק הפגיעה: קפיאה של 100ms עם מסך בהיר לפני שהחלקיקים עפים
+      ctx.fillStyle = "rgba(251, 248, 240, 0.5)";
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  /* ---------- גוף הסצנה ---------- */
+
+  function drawWorld() {
     for (const s of level.solids) drawSlab(s.x, s.y, s.w, s.h);
+    // קירות מלכודת (נדירים, למשל "הקיר ויתר") — קודם לא צוירו בכלל
+    for (const w of level.walls) if (!w.gone) drawSlab(w.x, w.y, w.w, w.h);
     for (const m of level.movers) drawSlab(m.x, m.y, m.w, m.h);
     for (const f of level.fakes) {
       if (f.state === "gone") continue;
@@ -1100,162 +1363,58 @@
     for (const c of level.chases) drawChase(c);
 
     for (const t of level.toggles) {
-      drawSpikes({ x: t.x, y: t.y, w: t.w, h: t.h, dir: "up", up: t.group === level.toggleGroup ? 1 : 0 });
+      drawSpikes({
+        x: t.x, y: t.y, w: t.w, h: t.h, dir: "up",
+        up: t.group === level.toggleGroup ? 1 : 0
+      });
     }
-    for (const g of level.gates) {
-      ctx.fillStyle = g.open ? "rgba(180, 72, 60, 0.16)" : "#b4483c";
-      ctx.fillRect(g.x, g.y, g.w, g.h);
-    }
-    for (const b of level.balls) {
-      ctx.fillStyle = "#5c6778";
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#b4483c";
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 + frame * 0.18;
-        ctx.beginPath();
-        ctx.moveTo(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r);
-        ctx.lineTo(b.x + Math.cos(a + 0.16) * (b.r + 9), b.y + Math.sin(a + 0.16) * (b.r + 9));
-        ctx.lineTo(b.x + Math.cos(a + 0.32) * b.r, b.y + Math.sin(a + 0.32) * b.r);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    for (const s of level.saws) {
-      ctx.fillStyle = "#5c6778";
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.w / 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#b4483c";
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(s.x + Math.cos(a) * (s.w / 2), s.y + Math.sin(a) * (s.w / 2));
-        ctx.lineTo(s.x + Math.cos(a + 0.25) * (s.w / 2 + 8), s.y + Math.sin(a + 0.25) * (s.w / 2 + 8));
-        ctx.lineTo(s.x + Math.cos(a + 0.5) * (s.w / 2), s.y + Math.sin(a + 0.5) * (s.w / 2));
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    for (const f of level.fallsaws) {
-      ctx.fillStyle = "#5c6778";
-      ctx.fillRect(f.x + 6, f.y, f.w - 12, 8);
-      ctx.fillStyle = "#b4483c";
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.moveTo(f.x + i * (f.w / 3), f.y + 8);
-        ctx.lineTo(f.x + (i + 0.5) * (f.w / 3), f.y + f.h);
-        ctx.lineTo(f.x + (i + 1) * (f.w / 3), f.y + 8);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    for (const k of level.keys) {
-      if (k.got) continue;
-      ctx.fillStyle = "#c9a24a";
-      ctx.beginPath();
-      ctx.arc(k.x + 6, k.y + k.h / 2, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(k.x + 10, k.y + k.h / 2 - 3, k.w - 8, 6);
-    }
-    for (const s of level.signs) {
-      ctx.fillStyle = "rgba(28, 36, 48, 0.75)";
-      ctx.font = "700 18px 'Segoe UI', Arial, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(s.text, s.x, s.y);
-      ctx.textAlign = "start";
-    }
+
+    for (const g of level.gates) drawGate(g);
+    for (const b of level.balls) drawBall(b);
+    for (const s of level.saws) drawSaw(s);
+    for (const f of level.fallsaws) drawFallSaw(f);
+    for (const k of level.keys) if (!k.got) drawKey(k);
+    for (const s of level.signs) drawSign(s);
+
     if (level.melt) drawSlab(level.melt.x, level.melt.y, level.melt.w, level.melt.h);
+
     if (level.ceil && level.ceil.y > 0) {
-      ctx.fillStyle = "#21372f";
+      ctx.fillStyle = INK;
       ctx.fillRect(0, 0, W, level.ceil.y);
-      ctx.fillStyle = "#b4483c";
-      for (let i = 0; i < 20; i++) ctx.fillRect(i * 32 + 8, level.ceil.y - 10, 16, 10);
+      ctx.fillStyle = CREAM;
+      for (let i = 0; i < 20; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 32 + 7, level.ceil.y);
+        ctx.lineTo(i * 32 + 16, level.ceil.y + 10);
+        ctx.lineTo(i * 32 + 25, level.ceil.y);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
+
     if (level.clone && player) {
-      ctx.globalAlpha = 0.4;
-      ctx.fillStyle = "#5c6778";
-      roundRect(player.x, player.y + level.clone.dy, PW, PH, 8);
-      ctx.fill();
+      ctx.globalAlpha = 0.35;
+      drawSlab(player.x, player.y + level.clone.dy, PW, PH);
       ctx.globalAlpha = 1;
     }
 
     if (!level.goal.hidden) drawDoor(level.goal);
     for (const d of level.decoys) if (!d.gone) drawDoor(d);
+  }
 
-    // שחקן
-    if (player) {
-      if (state === "dead") {
-        ctx.globalAlpha = 0.55;
-        ctx.fillStyle = "#b4483c";
-        roundRect(player.x, player.y + 18, PW, 12, 4);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      } else if (face.complete && face.naturalWidth) {
-        ctx.save();
-        const bob = player.onGround ? Math.sin(frame * 0.16) * 1.4 : 0;
-        ctx.translate(player.x + PW / 2, player.y + PH / 2 + bob);
-        ctx.scale(player.face, 1);
-        const hh = PH + 5;
-        const ww = hh * (face.naturalWidth / face.naturalHeight);
-        ctx.drawImage(face, -ww / 2, -hh / 2, ww, hh);
-        ctx.restore();
-      } else {
-        ctx.fillStyle = "#c5d7e6";
-        roundRect(player.x, player.y, PW, PH, 8);
-        ctx.fill();
-      }
-    }
+  function draw() {
+    const jitter = shakeOffset();
 
-    // חושך: עיגול אור סביב השחקן
-    if (level.def.dark && player) {
-      const px = player.x + PW / 2;
-      const py = player.y + PH / 2;
-      const grad = ctx.createRadialGradient(px, py, 8, px, py, 110);
-      grad.addColorStop(0, "rgba(0, 0, 0, 0)");
-      grad.addColorStop(0.5, "rgba(0, 0, 0, 0.55)");
-      grad.addColorStop(1, "rgba(0, 0, 0, 0.985)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-    }
+    ctx.save();
+    ctx.translate(jitter.x, jitter.y);
+    drawBackground();
+    drawWorld();
+    if (!exploded()) drawPlayer();
+    ctx.restore();
 
-    // הודעת מלכודת
-    if (level.flash.timer > 0) {
-      ctx.globalAlpha = Math.min(1, level.flash.timer / 45);
-      ctx.fillStyle = "#21372f";
-      ctx.font = "700 22px 'Segoe UI', Arial, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(level.flash.text, W / 2, 62);
-      ctx.textAlign = "start";
-      ctx.globalAlpha = 1;
-    }
-
-    // רמז פתיחה
-    if (hintTimer > 0) {
-      ctx.globalAlpha = Math.min(1, hintTimer / 40) * 0.75;
-      ctx.fillStyle = "#5c6778";
-      ctx.font = "600 15px 'Segoe UI', Arial, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(LEVELS[levelIndex].hint, W / 2, 26);
-      ctx.textAlign = "start";
-      ctx.globalAlpha = 1;
-    }
-
-    if (state === "clear") {
-      ctx.globalAlpha = Math.min(1, stateTimer / 12);
-      ctx.fillStyle = "#1f6f5b";
-      ctx.font = "700 26px 'Segoe UI', Arial, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("עברת!", W / 2, H / 2 - 40);
-      ctx.textAlign = "start";
-      ctx.globalAlpha = 1;
-    }
-
-    if (state === "dead") {
-      ctx.fillStyle = `rgba(180, 72, 60, ${0.1 * (stateTimer / RESPAWN)})`;
-      ctx.fillRect(0, 0, W, H);
-    }
+    if (exploded()) drawParticles();
+    drawDark();
+    drawMessages();
   }
 
   /* ---------- לופ ---------- */
@@ -1287,10 +1446,9 @@
     }
     if (state === "dead") {
       stateTimer--;
-      if (stateTimer <= 0) {
-        const index = levelIndex;
-        loadLevel(index);
-      }
+      // Hit-stop: הפריימים הראשונים קפואים לגמרי, ורק אחריכם החלקיקים והרעידה
+      if (RESPAWN - stateTimer > HITSTOP) updateDeath();
+      if (stateTimer <= 0) loadLevel(levelIndex);
       return;
     }
     if (state === "clear") {
