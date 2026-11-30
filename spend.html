@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spend Tora Omada Money</title>
+  <meta name="theme-color" content="#e8c170">
+  <link rel="icon" type="image/png" href="assets/bob-icon.png?v=1">
+  <link rel="apple-touch-icon" href="assets/bob-icon.png?v=1">
+  <style>
+    :root {
+      --ink: #16130f;
+      --ink-soft: #4a4238;
+      --muted: #6d6558;
+      --paper: #efeadc;
+      --card: #fbf8f0;
+      --sand: #e8c170;
+      --brick: #c0452b;
+      --rule: 2px solid var(--ink);
+      --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Segoe UI", "Arial Hebrew", system-ui, sans-serif;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+    }
+
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+    }
+
+    /* ---------- כותרת: שם המשחק, הפרצוף, הכסף ---------- */
+
+    .top {
+      background: var(--card);
+      border-bottom: var(--rule);
+      padding: 16px clamp(14px, 4vw, 36px) 20px;
+    }
+
+    .top-inner {
+      width: min(1080px, 100%);
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 14px;
+    }
+
+    .back {
+      display: inline-block;
+      padding: 5px 9px;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      text-decoration: none;
+      color: var(--ink);
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 3px 3px 0 var(--ink);
+      direction: ltr;
+    }
+
+    .back:hover {
+      background: var(--sand);
+    }
+
+    .hero {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+
+    .title {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: clamp(1.3rem, 4.2vw, 2.3rem);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.015em;
+      text-transform: uppercase;
+      direction: ltr;
+      text-shadow: 4px 4px 0 var(--sand);
+    }
+
+    .face {
+      position: relative;
+      width: 104px;
+      height: 130px;
+      background: var(--sand);
+      border: var(--rule);
+      box-shadow: 5px 5px 0 var(--ink);
+      overflow: hidden;
+    }
+
+    .face img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .eye {
+      position: absolute;
+      top: 54.5%;
+      transform: translate(-50%, -50%);
+      font-family: var(--mono);
+      font-size: 30px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--sand);
+      text-shadow:
+        2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink),
+        2px 2px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink);
+      pointer-events: none;
+    }
+
+    .eye.left {
+      left: 30.5%;
+    }
+
+    .eye.right {
+      left: 66.5%;
+      top: 53.5%;
+    }
+
+    .balance {
+      margin: 0;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .balance-label {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .balance-value {
+      font-family: var(--mono);
+      font-size: clamp(1.8rem, 5.6vw, 2.8rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      direction: ltr;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    .reset {
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 3px 3px 0 var(--ink);
+      cursor: pointer;
+    }
+
+    .reset:hover {
+      background: var(--sand);
+    }
+
+    .reset:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    /* ---------- סרגל היתרה הדביק ---------- */
+
+    .wallet {
+      position: sticky;
+      top: 0;
+      z-index: 15;
+      background: var(--sand);
+      border-bottom: var(--rule);
+    }
+
+    .wallet-inner {
+      width: min(1080px, 100%);
+      margin: 0 auto;
+      padding: 8px clamp(14px, 4vw, 36px);
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .wallet-label {
+      font-family: var(--mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .wallet-value {
+      font-family: var(--mono);
+      font-size: 1.15rem;
+      font-weight: 800;
+      direction: ltr;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wallet-meta {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--ink-soft);
+    }
+
+    .wallet-meta b {
+      direction: ltr;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------- החנות ---------- */
+
+    main {
+      width: min(1080px, 100%);
+      margin: 0 auto;
+      padding: clamp(18px, 3vw, 30px) clamp(14px, 4vw, 36px) 48px;
+      flex: 1;
+    }
+
+    .feed {
+      margin: 0 0 16px;
+      padding: 8px 12px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--ink-soft);
+      background: var(--card);
+      border: var(--rule);
+      border-inline-start-width: 10px;
+      border-inline-start-color: var(--brick);
+    }
+
+    .grid {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 18px;
+    }
+
+    .item {
+      display: block;
+      width: 100%;
+      padding: 0;
+      text-align: right;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 5px 5px 0 var(--ink);
+      cursor: pointer;
+      transition: transform 80ms ease-out, box-shadow 80ms ease-out;
+    }
+
+    .item:hover,
+    .item:focus-visible {
+      transform: translate(-2px, -2px);
+      box-shadow: 7px 7px 0 var(--ink);
+      outline: none;
+    }
+
+    .item:focus-visible {
+      outline: 2px solid var(--brick);
+      outline-offset: 3px;
+    }
+
+    .item:active,
+    .item.bought {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .pic {
+      position: relative;
+      display: block;
+      border-bottom: var(--rule);
+      background: var(--sand);
+    }
+
+    .pic img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+    }
+
+    .badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      min-width: 30px;
+      padding: 1px 7px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: center;
+      background: var(--sand);
+      border: var(--rule);
+      box-shadow: 2px 2px 0 var(--ink);
+      direction: ltr;
+    }
+
+    .info {
+      display: grid;
+      gap: 6px;
+      padding: 10px 12px 12px;
+    }
+
+    .name {
+      font-size: 0.95rem;
+      line-height: 1.3;
+      min-height: 2.6em;
+    }
+
+    .price {
+      justify-self: start;
+      padding: 1px 8px;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      font-weight: 700;
+      direction: ltr;
+      font-variant-numeric: tabular-nums;
+      background: var(--card);
+      border: var(--rule);
+    }
+
+    .item.off .price {
+      color: var(--muted);
+      border-color: var(--muted);
+    }
+
+    .item.off .pic img {
+      opacity: 0.55;
+    }
+
+    .empty {
+      margin: 0;
+      padding: 24px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      color: var(--muted);
+      border: var(--rule);
+      background: var(--card);
+    }
+
+    .empty[hidden] {
+      display: none;
+    }
+
+    /* ---------- ניהול ---------- */
+
+    .cube {
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      z-index: 40;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 3px 3px 0 var(--ink);
+      opacity: 0.55;
+      cursor: pointer;
+    }
+
+    .cube:hover,
+    .cube:focus-visible {
+      opacity: 1;
+    }
+
+    .cube span {
+      width: 10px;
+      height: 10px;
+      background: var(--ink);
+    }
+
+    .admin {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(22, 19, 15, 0.45);
+    }
+
+    .admin[hidden] {
+      display: none;
+    }
+
+    .admin-card {
+      width: min(620px, 100%);
+      max-height: 86vh;
+      overflow: auto;
+      padding: 16px;
+      background: var(--card);
+      border: var(--rule);
+      box-shadow: 6px 6px 0 var(--ink);
+      font-family: var(--mono);
+      font-size: 0.85rem;
+    }
+
+    .admin-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .admin-head h2 {
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .admin input {
+      padding: 8px 10px;
+      min-width: 140px;
+      background: #fff;
+      border: var(--rule);
+    }
+
+    .admin input[type="file"] {
+      min-width: 0;
+      max-width: 100%;
+      padding: 6px;
+      background: var(--card);
+    }
+
+    .admin button {
+      padding: 6px 12px;
+      font-weight: 700;
+      background: var(--ink);
+      color: var(--card);
+      border: var(--rule);
+      box-shadow: 3px 3px 0 var(--sand);
+      cursor: pointer;
+    }
+
+    .admin button.ghost {
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    .admin-form {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+      padding-bottom: 12px;
+      border-bottom: var(--rule);
+    }
+
+    .note {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
+
+    .error {
+      margin: 8px 0 0;
+      color: var(--brick);
+      font-size: 0.8rem;
+    }
+
+    .error[hidden],
+    .login[hidden],
+    .admin-body[hidden] {
+      display: none;
+    }
+
+    .admin-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .admin-entry {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      padding: 6px;
+      border: var(--rule);
+    }
+
+    .admin-entry img {
+      display: block;
+      width: 56px;
+      height: 42px;
+      object-fit: cover;
+      background: var(--sand);
+      border: var(--rule);
+    }
+
+    .admin-entry b {
+      display: block;
+      font-size: 0.82rem;
+      overflow-wrap: anywhere;
+    }
+
+    .admin-entry span {
+      color: var(--muted);
+      font-size: 0.76rem;
+      direction: ltr;
+    }
+
+    .admin-empty {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    @media (max-width: 620px) {
+      .top-inner {
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+          "back reset"
+          "hero hero";
+        row-gap: 14px;
+      }
+
+      .back {
+        grid-area: back;
+        justify-self: start;
+      }
+
+      .reset {
+        grid-area: reset;
+      }
+
+      .hero {
+        grid-area: hero;
+      }
+
+      .face {
+        width: 86px;
+        height: 108px;
+      }
+
+      .eye {
+        font-size: 25px;
+      }
+
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .name {
+        font-size: 0.85rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .item {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="back" href="index.html">BobliL Games</a>
+
+      <div class="hero">
+        <h1 class="title">Spend Tora Omada Money</h1>
+        <div class="face">
+          <img src="assets/face.png" alt="תורה עומדה עם עיני דולר">
+          <span class="eye left" aria-hidden="true">$</span>
+          <span class="eye right" aria-hidden="true">$</span>
+        </div>
+        <p class="balance">
+          <span class="balance-label">יתרה</span>
+          <b class="balance-value" data-balance>$100,000,000</b>
+        </p>
+      </div>
+
+      <button class="reset" type="button" data-reset>איפוס</button>
+    </div>
+  </header>
+
+  <div class="wallet">
+    <div class="wallet-inner">
+      <span class="wallet-label">נשאר</span>
+      <b class="wallet-value" data-balance>$100,000,000</b>
+      <span class="wallet-meta">הוצאו <b data-spent>$0</b></span>
+      <span class="wallet-meta">מוצרים <b data-owned>0</b></span>
+    </div>
+  </div>
+
+  <main>
+    <p class="feed" role="status" aria-live="polite" data-feed>
+      יש לכם $100,000,000. לחצו על מוצר כדי לקנות אותו.
+    </p>
+
+    <p class="empty" data-empty hidden>אין מוצרים עדיין — הוסיפו כאלה דרך ניהול (הריבוע בפינה).</p>
+
+    <ul class="grid" data-grid></ul>
+  </main>
+
+  <button class="cube" type="button" data-admin-open aria-label="ניהול החנות" title="ניהול החנות">
+    <span></span>
+  </button>
+
+  <div class="admin" data-admin hidden>
+    <div class="admin-card" role="dialog" aria-label="ניהול החנות">
+      <div class="admin-head">
+        <h2>ניהול החנות</h2>
+        <button type="button" class="ghost" data-admin-close>סגור</button>
+      </div>
+
+      <div class="login" data-login>
+        <p class="note">סיסמת מנהל:</p>
+        <form class="row" data-login-form>
+          <input type="password" data-pass aria-label="סיסמת מנהל">
+          <button type="submit">כניסה</button>
+        </form>
+        <p class="error" data-login-error hidden>סיסמה שגויה</p>
+      </div>
+
+      <div class="admin-body" data-body hidden>
+        <form class="admin-form" data-add-form>
+          <div class="row">
+            <input name="name" maxlength="40" placeholder="שם המוצר" required aria-label="שם המוצר">
+            <input name="price" type="number" min="1" max="1000000000" step="1" placeholder="מחיר בדולרים" required aria-label="מחיר בדולרים">
+          </div>
+          <div class="row">
+            <input name="image" type="file" accept="image/*" aria-label="תמונת המוצר">
+            <span class="note" data-file-note>בלי תמונה יוצג סימן דולר.</span>
+          </div>
+          <div class="row">
+            <button type="submit">הוסף מוצר</button>
+            <span class="note" data-admin-status role="status"></span>
+          </div>
+        </form>
+
+        <div class="admin-list" data-admin-list></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const START_BALANCE = 100000000;
+      const CART_KEY = "spend:cart";
+      const CATALOG_KEY = "spend:catalog";
+      const TOKEN = "hifridma";
+      const UNLOCK_KEY = "shop:admin";
+      const MAX_PRODUCTS = 40;
+      const IMAGE_SIDE = 320;
+
+      /**
+       * @typedef {{id: string, name: string, price: number, image: string}} Product
+       */
+
+      /**
+       * מדווח על כשל שלא מפיל את המשחק.
+       * @param {string} where
+       * @param {unknown} error
+       */
+      function reportFailure(where, error) {
+        if (typeof console !== "undefined" && console.warn) {
+          console.warn("[spend] " + where + " failed:", error);
+        }
+      }
+
+      /**
+       * עוטף צורות SVG בתמונת ברירת מחדל שטוחה בסגנון האתר.
+       * @param {string} markup
+       * @returns {string} data URL
+       */
+      function icon(markup) {
+        const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 90'>" +
+          "<rect width='120' height='90' fill='#fbf8f0'/>" +
+          "<g fill='none' stroke='#16130f' stroke-width='4' stroke-linejoin='miter'>" +
+          markup +
+          "</g></svg>";
+        return "data:image/svg+xml," + encodeURIComponent(svg);
+      }
+
+      const MONEY_ICON = icon("<circle cx='60' cy='46' r='24' fill='#e8c170'/><path d='M60 30v32M52 38h12a6 6 0 0 1 0 12H52'/>");
+
+      /** @type {Product[]} */
+      const DEFAULT_PRODUCTS = [
+        { id: "coffee", name: "כוס קפה", price: 8, image: icon("<rect x='34' y='30' width='42' height='34' fill='#fbf8f0'/><path d='M76 38h12v16H76'/><path d='M26 70h58'/><path d='M46 18v8M56 18v8'/><rect x='38' y='38' width='34' height='6' fill='#c0452b' stroke='none'/>") },
+        { id: "burger", name: "המבורגר", price: 15, image: icon("<rect x='30' y='28' width='60' height='16' fill='#e8c170'/><rect x='30' y='46' width='60' height='10' fill='#c0452b'/><rect x='30' y='58' width='60' height='14' fill='#e8c170'/>") },
+        { id: "phone", name: "טלפון חדש", price: 1200, image: icon("<rect x='46' y='14' width='28' height='60' fill='#16130f'/><rect x='52' y='22' width='16' height='40' fill='#e8c170' stroke='none'/>") },
+        { id: "bike", name: "אופניים", price: 900, image: icon("<circle cx='40' cy='58' r='15'/><circle cx='80' cy='58' r='15'/><path d='M40 58l14-24h18l8 24M54 34h-9M72 34l8 24'/>") },
+        { id: "car", name: "מכונית", price: 45000, image: icon("<path d='M20 60V46l10-4 8-12h26l8 12 18 4v14z' fill='#c0452b'/><circle cx='40' cy='62' r='7' fill='#16130f'/><circle cx='82' cy='62' r='7' fill='#16130f'/>") },
+        { id: "flat", name: "דירה בתל אביב", price: 1800000, image: icon("<rect x='38' y='12' width='44' height='64' fill='#c0452b'/><g fill='#fbf8f0' stroke='none'><rect x='46' y='22' width='10' height='10'/><rect x='64' y='22' width='10' height='10'/><rect x='46' y='40' width='10' height='10'/><rect x='64' y='40' width='10' height='10'/><rect x='54' y='60' width='12' height='16'/></g>") },
+        { id: "yacht", name: "יאכטה", price: 8000000, image: icon("<path d='M18 62h84l-14 14H32z' fill='#16130f'/><path d='M60 60V18l28 42z' fill='#e8c170'/><path d='M60 32V60H40z' fill='#e8c170'/>") },
+        { id: "jet", name: "מטוס פרטי", price: 25000000, image: icon("<path d='M16 50l74-12 16 12-16 12-74-12z' fill='#fbf8f0'/><path d='M54 39l8-21 9 9-5 15' fill='#e8c170'/>") },
+        { id: "island", name: "אי פרטי", price: 60000000, image: icon("<path d='M22 72h76'/><path d='M32 70c10-20 46-20 56 0z' fill='#e8c170'/><path d='M60 62V28'/><path d='M60 32c-16-12-22-4-24 6 12 2 18-1 24-6zM60 32c16-12 22-4 24 6-12 2-18-1-24-6z' fill='#c0452b'/>") },
+        { id: "club", name: "קבוצת כדורגל", price: 95000000, image: icon("<rect x='16' y='22' width='88' height='46' fill='#fbf8f0'/><rect x='28' y='32' width='64' height='26' fill='#e8c170'/><path d='M60 22v46'/><circle cx='60' cy='45' r='8'/>") }
+      ];
+
+      /**
+       * @param {string} key
+       * @param {unknown} fallback
+       * @returns {any}
+       */
+      function readJSON(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return fallback;
+          const value = JSON.parse(raw);
+          return value === null ? fallback : value;
+        } catch (error) {
+          reportFailure("read " + key, error);
+          return fallback;
+        }
+      }
+
+      /**
+       * @param {string} key
+       * @param {unknown} value
+       */
+      function writeJSON(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (error) {
+          reportFailure("write " + key, error);
+        }
+      }
+
+      /**
+       * @param {unknown} raw
+       * @returns {Record<string, number>}
+       */
+      function normalizeCart(raw) {
+        const out = {};
+        if (!raw || typeof raw !== "object") return out;
+        Object.keys(raw).forEach(id => {
+          const count = Math.floor(Number(raw[id]));
+          if (count > 0) out[id] = count;
+        });
+        return out;
+      }
+
+      /**
+       * האם הפריט שהגיע מהאחסון נראה כמו מוצר.
+       * @param {any} value
+       * @returns {boolean}
+       */
+      function isProduct(value) {
+        return Boolean(value) && typeof value === "object" &&
+          typeof value.id === "string" && typeof value.name === "string" &&
+          typeof value.image === "string" && isFinite(Number(value.price)) && Number(value.price) > 0;
+      }
+
+      /**
+       * @param {number} value
+       * @returns {string} מחיר בפורמט $1,234
+       */
+      function money(value) {
+        const rounded = Math.round(Number(value)) || 0;
+        return "$" + rounded.toLocaleString("en-US");
+      }
+
+      /** @type {Product[]} */
+      let catalog = DEFAULT_PRODUCTS.slice();
+      /** @type {Record<string, number>} */
+      let cart = normalizeCart(readJSON(CART_KEY, {}));
+
+      const grid = document.querySelector("[data-grid]");
+      const emptyBox = document.querySelector("[data-empty]");
+      const feed = document.querySelector("[data-feed]");
+      const spentEl = document.querySelector("[data-spent]");
+      const ownedEl = document.querySelector("[data-owned]");
+      const balanceEls = Array.prototype.slice.call(document.querySelectorAll("[data-balance]"));
+
+      /**
+       * @returns {number} כמה כסף נשאר
+       */
+      function remaining() {
+        const spent = catalog.reduce((total, product) => total + product.price * (cart[product.id] || 0), 0);
+        return Math.max(0, START_BALANCE - spent);
+      }
+
+      /**
+       * @returns {number} כמה כסף הוצא
+       */
+      function spentTotal() {
+        return catalog.reduce((total, product) => total + product.price * (cart[product.id] || 0), 0);
+      }
+
+      /**
+       * @param {string} text
+       */
+      function announce(text) {
+        feed.textContent = text;
+      }
+
+      /**
+       * כרטיס מוצר אחד.
+       * @param {Product} product
+       * @returns {HTMLElement}
+       */
+      function buildCard(product) {
+        const li = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "item";
+        button.dataset.id = product.id;
+        button.setAttribute("aria-label", product.name + " — " + money(product.price));
+
+        const pic = document.createElement("span");
+        pic.className = "pic";
+        const img = document.createElement("img");
+        img.src = product.image || MONEY_ICON;
+        img.alt = "";
+        img.loading = "lazy";
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.hidden = true;
+        pic.append(img, badge);
+
+        const info = document.createElement("span");
+        info.className = "info";
+        const name = document.createElement("b");
+        name.className = "name";
+        name.textContent = product.name;
+        const price = document.createElement("span");
+        price.className = "price";
+        price.textContent = money(product.price);
+        info.append(name, price);
+
+        button.append(pic, info);
+        button.addEventListener("click", () => buy(product, button));
+        li.appendChild(button);
+        return li;
+      }
+
+      /**
+       * מעדכן את היתרה, המונה והתגים בכרטיסים.
+       */
+      function paint() {
+        const left = remaining();
+        balanceEls.forEach(element => {
+          element.textContent = money(left);
+        });
+        spentEl.textContent = money(spentTotal());
+        ownedEl.textContent = String(Object.keys(cart).reduce((total, id) => total + cart[id], 0));
+
+        Array.prototype.forEach.call(grid.querySelectorAll(".item"), button => {
+          const product = catalog.find(item => item.id === button.dataset.id);
+          if (!product) return;
+          const count = cart[product.id] || 0;
+          const badge = button.querySelector(".badge");
+          badge.hidden = count === 0;
+          badge.textContent = String(count);
+          button.classList.toggle("off", product.price > left);
+        });
+      }
+
+      /**
+       * קונה יחידה אחת מהמוצר.
+       * @param {Product} product
+       * @param {HTMLElement} button
+       */
+      function buy(product, button) {
+        if (product.price > remaining()) {
+          announce("אין מספיק כסף בשביל " + product.name + ".");
+          return;
+        }
+        cart[product.id] = (cart[product.id] || 0) + 1;
+        writeJSON(CART_KEY, cart);
+        paint();
+        button.classList.add("bought");
+        setTimeout(() => button.classList.remove("bought"), 160);
+        announce("קניתם " + product.name + " ב־" + money(product.price) + " · נשארו " + money(remaining()));
+      }
+
+      /**
+       * מצייר מחדש את כל החנות.
+       */
+      function renderCatalog() {
+        grid.textContent = "";
+        catalog.forEach(product => grid.appendChild(buildCard(product)));
+        emptyBox.hidden = catalog.length > 0;
+        paint();
+      }
+
+      /**
+       * איפוס הקניות.
+       */
+      function resetCart() {
+        if (!window.confirm("לאפס את כל הקניות ולחזור ל־" + money(START_BALANCE) + "?")) return;
+        cart = {};
+        writeJSON(CART_KEY, cart);
+        paint();
+        announce("איפוס: חזרתם ל־" + money(START_BALANCE) + ".");
+      }
+
+      /* ---------- ניהול: הוספת מוצרים ותמונות ---------- */
+
+      const admin = document.querySelector("[data-admin]");
+      const loginBox = admin.querySelector("[data-login]");
+      const bodyBox = admin.querySelector("[data-body]");
+      const loginError = admin.querySelector("[data-login-error]");
+      const adminList = admin.querySelector("[data-admin-list]");
+      const adminStatus = admin.querySelector("[data-admin-status]");
+      const fileNote = admin.querySelector("[data-file-note]");
+      const passInput = admin.querySelector("[data-pass]");
+      const addForm = admin.querySelector("[data-add-form]");
+      const fileInput = addForm.querySelector("input[name=image]");
+      /** @type {string} */
+      let pendingImage = "";
+
+      /**
+       * @returns {boolean} האם הסיסמה הוזנה נכון בסשן הזה
+       */
+      function isUnlocked() {
+        try {
+          return sessionStorage.getItem(UNLOCK_KEY) === TOKEN;
+        } catch (error) {
+          reportFailure("sessionStorage", error);
+          return false;
+        }
+      }
+
+      /**
+       * מציג את גוף הניהול במקום טופס הסיסמה.
+       */
+      function showBody() {
+        loginBox.hidden = true;
+        bodyBox.hidden = false;
+        loginError.hidden = true;
+        renderAdminList();
+      }
+
+      function openAdmin() {
+        admin.hidden = false;
+        if (isUnlocked()) {
+          showBody();
+        } else {
+          loginBox.hidden = false;
+          bodyBox.hidden = true;
+          loginError.hidden = true;
+          passInput.focus();
+        }
+      }
+
+      function closeAdmin() {
+        admin.hidden = true;
+      }
+
+      /**
+       * בודק את הסיסמה שהוזנה.
+       * @param {Event} event
+       */
+      function unlock(event) {
+        event.preventDefault();
+        if (passInput.value.trim() !== TOKEN) {
+          loginError.hidden = false;
+          passInput.select();
+          return;
+        }
+        try {
+          sessionStorage.setItem(UNLOCK_KEY, TOKEN);
+        } catch (error) {
+          reportFailure("sessionStorage", error);
+        }
+        passInput.value = "";
+        showBody();
+      }
+
+      /**
+       * שומר את הקטלוג בשרת (וכשל — בדפדפן הזה בלבד).
+       * @returns {Promise<"server"|"local">}
+       */
+      async function persistCatalog() {
+        writeJSON(CATALOG_KEY, catalog);
+        try {
+          const response = await fetch("api/shop", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: TOKEN, products: catalog })
+          });
+          const data = await response.json();
+          if (!response.ok || !data || !data.ok) throw new Error("http " + response.status);
+          if (Array.isArray(data.products)) {
+            catalog = data.products;
+            writeJSON(CATALOG_KEY, catalog);
+          }
+          return "server";
+        } catch (error) {
+          reportFailure("persistCatalog", error);
+          return "local";
+        }
+      }
+
+      /**
+       * מקטין את התמונה שנבחרה לרוחב/גובה מקסימלי ושומר אותה כ־data URL.
+       * @param {File} file
+       * @returns {Promise<string>}
+       */
+      function compressImage(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(reader.error || new Error("read"));
+          reader.onload = () => {
+            const image = new Image();
+            image.onerror = () => reject(new Error("decode"));
+            image.onload = () => {
+              const scale = Math.min(1, IMAGE_SIDE / Math.max(image.width, image.height));
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(image.width * scale));
+              canvas.height = Math.max(1, Math.round(image.height * scale));
+              const context = canvas.getContext("2d");
+              context.fillStyle = "#fbf8f0";
+              context.fillRect(0, 0, canvas.width, canvas.height);
+              context.drawImage(image, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL("image/jpeg", 0.72));
+            };
+            image.src = String(reader.result || "");
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      /**
+       * @param {Product} product
+       * @returns {HTMLElement}
+       */
+      function buildAdminEntry(product) {
+        const row = document.createElement("div");
+        row.className = "admin-entry";
+        const img = document.createElement("img");
+        img.src = product.image || MONEY_ICON;
+        img.alt = "";
+        const textBox = document.createElement("div");
+        const name = document.createElement("b");
+        name.textContent = product.name;
+        const price = document.createElement("span");
+        price.textContent = money(product.price);
+        textBox.append(name, price);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "ghost";
+        remove.textContent = "מחק";
+        remove.addEventListener("click", () => removeProduct(product));
+        row.append(img, textBox, remove);
+        return row;
+      }
+
+      /**
+       * רשימת המוצרים בחלונית הניהול.
+       */
+      function renderAdminList() {
+        adminList.textContent = "";
+        if (!catalog.length) {
+          const note = document.createElement("p");
+          note.className = "admin-empty";
+          note.textContent = "אין מוצרים. הוסיפו את הראשון למעלה.";
+          adminList.appendChild(note);
+          return;
+        }
+        catalog.forEach(product => adminList.appendChild(buildAdminEntry(product)));
+      }
+
+      /**
+       * מוחק מוצר מהקטלוג (הקניות שכבר נעשו נשארות תקפות ביתרה).
+       * @param {Product} product
+       */
+      async function removeProduct(product) {
+        if (!window.confirm("למחוק את " + product.name + "?")) return;
+        catalog = catalog.filter(item => item.id !== product.id);
+        delete cart[product.id];
+        writeJSON(CART_KEY, cart);
+        renderCatalog();
+        renderAdminList();
+        adminStatus.textContent = "מוחק…";
+        const state = await persistCatalog();
+        adminStatus.textContent = state === "server"
+          ? "נמחק ונשמר בשרת"
+          : "נמחק בדפדפן הזה בלבד — אין חיבור לשרת";
+      }
+
+      /**
+       * מוסיף מוצר חדש מהטופס.
+       * @param {Event} event
+       */
+      async function addProduct(event) {
+        event.preventDefault();
+        const data = new FormData(addForm);
+        const name = String(data.get("name") || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
+        const price = Math.floor(Number(data.get("price")));
+        if (!name) {
+          adminStatus.textContent = "צריך שם למוצר";
+          return;
+        }
+        if (!isFinite(price) || price < 1) {
+          adminStatus.textContent = "מחיר חייב להיות מספר שלם גדול מאפס";
+          return;
+        }
+        if (catalog.length >= MAX_PRODUCTS) {
+          adminStatus.textContent = "הגעתם ל־" + MAX_PRODUCTS + " מוצרים";
+          return;
+        }
+        const product = {
+          id: "p" + Date.now().toString(36),
+          name: name,
+          price: price,
+          image: pendingImage || ""
+        };
+        catalog = catalog.concat(product);
+        renderCatalog();
+        addForm.reset();
+        pendingImage = "";
+        fileNote.textContent = "בלי תמונה יוצג סימן דולר.";
+        adminStatus.textContent = "שומר…";
+        const state = await persistCatalog();
+        renderAdminList();
+        adminStatus.textContent = state === "server"
+          ? "נוסף ונשמר בשרת"
+          : "נוסף בדפדפן הזה בלבד — אין חיבור לשרת";
+      }
+
+      /**
+       * קורא את הקטלוג: קודם מהשרת, אחר כך מהאחסון המקומי, ולבסוף ברירת מחדל.
+       * @returns {Promise<Product[]>}
+       */
+      async function loadCatalog() {
+        try {
+          const response = await fetch("api/shop", { cache: "no-store" });
+          if (response.ok) {
+            const data = await response.json();
+            if (data && data.ok && Array.isArray(data.products) && data.products.length) {
+              return data.products.filter(isProduct);
+            }
+          }
+        } catch (error) {
+          reportFailure("loadCatalog", error);
+        }
+        const local = readJSON(CATALOG_KEY, []);
+        if (Array.isArray(local) && local.length) return local.filter(isProduct);
+        return DEFAULT_PRODUCTS.slice();
+      }
+
+      fileInput.addEventListener("change", async () => {
+        const file = fileInput.files && fileInput.files[0];
+        pendingImage = "";
+        if (!file) {
+          fileNote.textContent = "בלי תמונה יוצג סימן דולר.";
+          return;
+        }
+        fileNote.textContent = "מעבד תמונה…";
+        try {
+          pendingImage = await compressImage(file);
+          fileNote.textContent = "התמונה נטענה.";
+        } catch (error) {
+          reportFailure("compressImage", error);
+          fileNote.textContent = "לא הצלחתי לקרוא את התמונה.";
+        }
+      });
+
+      addForm.addEventListener("submit", addProduct);
+      admin.querySelector("[data-login-form]").addEventListener("submit", unlock);
+      document.querySelector("[data-admin-open]").addEventListener("click", openAdmin);
+      admin.querySelector("[data-admin-close]").addEventListener("click", closeAdmin);
+      admin.addEventListener("click", event => {
+        if (event.target === admin) closeAdmin();
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !admin.hidden) closeAdmin();
+      });
+      document.querySelector("[data-reset]").addEventListener("click", resetCart);
+
+      loadCatalog().then(products => {
+        catalog = products;
+        renderCatalog();
+      }).catch(error => {
+        reportFailure("boot", error);
+        renderCatalog();
+      });
+    })();
+  </script>
+</body>
+</html>
