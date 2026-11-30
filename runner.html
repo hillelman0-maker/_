@@ -507,7 +507,7 @@
     </svg>
   </a>
   <nav class="rail" aria-label="משחקים אחרים">
-    <a href="maze.html?v=16"><img src="assets/tile-maze.webp?v=1" alt="מבוך"><span>מבוך</span></a>
+    <a href="maze.html"><img src="assets/tile-maze.webp?v=1" alt="מבוך"><span>מבוך</span></a>
     <a href="snake.html"><img src="assets/tile-snake.webp?v=1" alt="סנייק"><span>סנייק</span></a>
     <a href="tetris.html"><img src="assets/tile-tetris.webp?v=1" alt="טטריס"><span>טטריס</span></a>
     <a href="doodle.html"><img src="assets/tile-doodle.webp?v=1" alt="דודלג'אמפ"><span>דודלג'אמפ</span></a>
@@ -678,6 +678,14 @@
 
     function playerKey() {
       return (playerName || "שחקן").trim() || "שחקן";
+    }
+
+    /**
+     * מזהה המשחק בשרת: בלי רווחים, עד 24 תווים.
+     * @returns {string} שם השחקן כיחידה אחת, למשל "שחקן 1" נשלח כ-"שחקן_1"
+     */
+    function onlineBucket() {
+      return playerKey().replace(/\s+/g, "_").slice(0, 24) || "default";
     }
 
     function bestFor(name) {
@@ -1022,12 +1030,16 @@
       if (!data) return;
       if (data.bests) {
         const local = readBest();
+        const myBucket = onlineBucket();
+        const myName = playerKey();
         let changed = false;
         Object.keys(data.bests).forEach(key => {
+          // השרת מחזיר את המפתח בלי רווחים — מחזירים את השיא לשם השחקן המקומי
+          const localKey = key === myBucket ? myName : key;
           const value = Number(data.bests[key]);
-          const current = typeof local[key] === "number" ? local[key] : 0;
+          const current = typeof local[localKey] === "number" ? local[localKey] : 0;
           if (Number.isFinite(value) && value > current) {
-            local[key] = Math.round(value);
+            local[localKey] = Math.round(value);
             changed = true;
           }
         });
@@ -1048,7 +1060,7 @@
     }
 
     function loadOnline() {
-      OnlineScores.get(ONLINE.game, ONLINE.board, [playerKey()]).then(applyOnline);
+      OnlineScores.get(ONLINE.game, ONLINE.board, [onlineBucket()]).then(applyOnline);
     }
 
     function showOverlay(title, text, buttonLabel) {
@@ -1122,7 +1134,7 @@
     function gameOver() {
       if (!alive) return;
       alive = false;
-      OnlineScores.best(ONLINE.game, playerKey(), Math.round(money)).then(applyOnline);
+      OnlineScores.best(ONLINE.game, onlineBucket(), Math.round(money)).then(applyOnline);
       started = false;
       deadTimer = 30;
       const score = Math.floor(distance / 10);
@@ -1762,14 +1774,6 @@
     loadPlayer(playerKey());
     selectColor(color);
     loadOnline();
-    nameInput.addEventListener("change", () => {
-      loadPlayer(playerKey());
-    });
-
-    customInput.addEventListener("input", () => {
-      selectColor(customInput.value);
-      draw();
-    });
 
     resetGame();
     renderLeaders();

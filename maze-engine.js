@@ -1088,16 +1088,20 @@
   }
 
   function drawChase(c) {
+    // אותו מקום בדיוק כמו ה-hitbox: בצד ימין הגוף מתחיל ב-c.x ונמשך 44px
+    const bodyX = c.side === "right" ? c.x : c.x - 44;
     ctx.fillStyle = INK;
-    ctx.fillRect(c.x - 44, 0, 44, H);
+    ctx.fillRect(bodyX, 0, 44, H);
     ctx.fillStyle = CREAM;
     const teeth = 16;
     const th = H / teeth;
+    // השיניים פונות תמיד לעבר השחקן
+    const toothBase = c.side === "right" ? c.x + 13 : c.x - 13;
     ctx.beginPath();
     for (let i = 0; i < teeth; i++) {
-      ctx.moveTo(c.x - 13, i * th);
+      ctx.moveTo(toothBase, i * th);
       ctx.lineTo(c.x, i * th + th / 2);
-      ctx.lineTo(c.x - 13, (i + 1) * th);
+      ctx.lineTo(toothBase, (i + 1) * th);
       ctx.closePath();
     }
     ctx.fill();
@@ -1343,8 +1347,8 @@
 
   function drawWorld() {
     for (const s of level.solids) drawSlab(s.x, s.y, s.w, s.h);
-    // קירות מלכודת (נדירים, למשל "הקיר ויתר") — קודם לא צוירו בכלל
-    for (const w of level.walls) if (!w.gone) drawSlab(w.x, w.y, w.w, w.h);
+    // רק קירות מלכודת שמסומנים כ-patience מצוירים; קירות בלתי נראים (למשל שלב 8) נשארים בלתי נראים
+    for (const w of level.walls) if (!w.gone && w.patience) drawSlab(w.x, w.y, w.w, w.h);
     for (const m of level.movers) drawSlab(m.x, m.y, m.w, m.h);
     for (const f of level.fakes) {
       if (f.state === "gone") continue;

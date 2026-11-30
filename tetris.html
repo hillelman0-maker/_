@@ -8,14 +8,6 @@
   <link rel="icon" type="image/png" href="assets/bob-icon.png?v=1">
   <link rel="apple-touch-icon" href="assets/bob-icon.png?v=1">
   <style>
-    :root {
-      --ink: #1c2430;
-      --muted: #5c6778;
-      --paper: #f6f3ee;
-      --card: #fffdf9;
-      --accent: #1f6f5b;
-      --line: #e4ddd3;
-    }
 
     * { box-sizing: border-box; }
 
@@ -23,11 +15,6 @@
       margin: 0;
       min-height: 100vh;
       font-family: "Segoe UI", "Arial Hebrew", Arial, sans-serif;
-      color: var(--ink);
-      background:
-        radial-gradient(circle at 12% 8%, #efe6d6 0, transparent 36%),
-        radial-gradient(circle at 90% 90%, #dceee7 0, transparent 32%),
-        var(--paper);
       display: grid;
       place-items: center;
       padding: 16px 16px 58px;
@@ -69,11 +56,7 @@
     /* --- לוח המובילים השבועי --- */
     .leaders {
       margin-top: 16px;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 24px;
       padding: 16px 20px 6px;
-      box-shadow: 0 18px 50px rgba(40, 32, 20, 0.08);
     }
 
     .leaders h2 {
@@ -90,7 +73,6 @@
     .leaders th,
     .leaders td {
       padding: 9px 10px;
-      border-bottom: 1px solid var(--line);
       text-align: right;
     }
 
@@ -192,11 +174,7 @@
       position: relative;
       width: min(100%, max(200px, calc((100vh - 272px) / 2 + 28px)));
       margin: 0 auto;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 22px;
       padding: 14px;
-      box-shadow: 0 18px 50px rgba(40, 32, 20, 0.08);
     }
 
     #game {
@@ -233,19 +211,7 @@
       height: 46px;
       display: grid;
       place-items: center;
-      color: var(--accent);
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      box-shadow: 0 10px 24px rgba(40, 32, 20, 0.14);
       transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
-    }
-
-    .home-btn:hover,
-    .home-btn:focus-visible {
-      transform: translateY(-2px);
-      background: var(--accent);
-      color: #fff;
     }
 
     .home-btn svg { width: 22px; height: 22px; }
@@ -260,12 +226,6 @@
       display: flex;
       gap: 12px;
       padding: 10px;
-      background: rgba(255, 253, 249, 0.9);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      box-shadow: 0 12px 28px rgba(40, 32, 20, 0.12);
-      -webkit-backdrop-filter: blur(6px);
-      backdrop-filter: blur(6px);
     }
 
     .rail a {
@@ -273,8 +233,6 @@
       display: block;
       width: 128px;
       height: 128px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
       outline-offset: 2px;
     }
 
@@ -282,7 +240,6 @@
       display: block;
       width: 100%;
       height: 100%;
-      border-radius: 9px;
       object-fit: cover;
     }
 
@@ -295,9 +252,6 @@
       right: 50%;
       transform: translateX(50%) translateY(4px);
       padding: 4px 10px;
-      border-radius: 8px;
-      background: var(--ink);
-      color: #fff;
       font-size: 0.78rem;
       font-weight: 600;
       white-space: nowrap;
@@ -310,7 +264,6 @@
     .rail a:focus-visible span { opacity: 1; transform: translateX(50%) translateY(0); }
 
     @media (min-width: 900px) {
-      body { padding-right: 106px; }
 
       .rail {
         top: 50%;
@@ -340,8 +293,6 @@
     .overlay {
       position: absolute;
       inset: 14px;
-      border-radius: 14px;
-      background: rgba(255, 253, 249, 0.92);
       display: grid;
       place-items: center;
       text-align: center;
@@ -355,17 +306,11 @@
     .overlay p { margin: 0 0 18px; color: var(--muted); }
 
     button {
-      border: 0;
-      background: var(--accent);
-      color: #fff;
       font: inherit;
       font-weight: 700;
       padding: 12px 22px;
-      border-radius: 999px;
       cursor: pointer;
     }
-
-    button:hover { background: #185a4a; }
     /* --- ערכת עמוד הבית: משטחים שטוחים, מסגרת 2px וצל קשה --- */
     :root {
       --ink: #16130f;
@@ -543,9 +488,9 @@
     </svg>
   </a>
   <nav class="rail" aria-label="משחקים אחרים">
-    <a href="maze.html?v=18"><img src="assets/tile-maze.webp?v=1" alt="מבוך"><span>מבוך</span></a>
+    <a href="maze.html"><img src="assets/tile-maze.webp?v=1" alt="מבוך"><span>מבוך</span></a>
     <a href="snake.html"><img src="assets/tile-snake.webp?v=1" alt="סנייק"><span>סנייק</span></a>
-    <a href="runner.html?v=4"><img src="assets/tile-runner.webp?v=1" alt="משחק דינוזאור"><span>משחק דינוזאור</span></a>
+    <a href="runner.html"><img src="assets/tile-runner.webp?v=1" alt="משחק דינוזאור"><span>משחק דינוזאור</span></a>
     <a href="doodle.html"><img src="assets/tile-doodle.webp?v=1" alt="דודלג'אמפ"><span>דודלג'אמפ</span></a>
   </nav>
   <div class="wrap">
@@ -828,12 +773,12 @@
 
     function drawCell(c, px, py, size, color, alpha) {
       c.globalAlpha = alpha === undefined ? 1 : alpha;
+      // ריבוע חד עם מסגרת דקה, כמו שאר המשטחים באתר
       c.fillStyle = color;
-      roundRect(c, px + 1, py + 1, size - 2, size - 2, Math.max(3, size * 0.16));
-      c.fill();
-      c.fillStyle = "rgba(255, 255, 255, 0.26)";
-      roundRect(c, px + 3, py + 3, size - 6, Math.max(2, size * 0.16), 2);
-      c.fill();
+      c.fillRect(px + 1, py + 1, size - 2, size - 2);
+      c.strokeStyle = "rgba(22, 19, 15, 0.55)";
+      c.lineWidth = 1;
+      c.strokeRect(px + 1.5, py + 1.5, size - 3, size - 3);
       if (faceImg.complete && faceImg.naturalWidth) {
         const fh = size * 0.82;
         const fw = fh * (faceImg.naturalWidth / faceImg.naturalHeight);
@@ -849,13 +794,11 @@
     }
 
     function draw() {
-      const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      bg.addColorStop(0, "#fbf8f2");
-      bg.addColorStop(1, "#ece2d1");
-      ctx.fillStyle = bg;
+      // רקע שטוח נקי, בלי גרדיאנט
+      ctx.fillStyle = "#faf7ee";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = "rgba(28, 36, 48, 0.06)";
+      ctx.strokeStyle = "rgba(22, 19, 15, 0.07)";
       ctx.lineWidth = 1;
       for (let x = 1; x < COLS; x++) {
         ctx.beginPath();
