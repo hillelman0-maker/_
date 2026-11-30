@@ -1300,12 +1300,18 @@
 
   function drawDark() {
     if (!level.def.dark || !player) return;
-    // חור אור עם קצה חד — שטוח, בלי גרדיאנט
-    ctx.beginPath();
-    ctx.rect(-SHAKE_PAD, -SHAKE_PAD, W + SHAKE_PAD * 2, H + SHAKE_PAD * 2);
-    ctx.arc(player.x + PW / 2, player.y + PH / 2, 104, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(20, 14, 10, 0.94)";
-    ctx.fill("evenodd");
+    const lightX = player.x + PW / 2;
+    const lightY = player.y + PH / 2;
+    const radius = 104;
+    // חושך מוחלט מחוץ לעיגול, ומעבר הדרגתי לשחור בתוכו: המרכז נקי והשפה אטומה.
+    // הגרדיאנט נמשך עד הקצה, ומעבר לרדיוס הגרדיאנט ממלא בצבע האחרון — שחור מלא.
+    const fog = ctx.createRadialGradient(lightX, lightY, radius * 0.16, lightX, lightY, radius);
+    fog.addColorStop(0, "rgba(0, 0, 0, 0)");
+    fog.addColorStop(0.45, "rgba(0, 0, 0, 0.42)");
+    fog.addColorStop(0.78, "rgba(0, 0, 0, 0.86)");
+    fog.addColorStop(1, "rgba(0, 0, 0, 1)");
+    ctx.fillStyle = fog;
+    ctx.fillRect(-SHAKE_PAD, -SHAKE_PAD, W + SHAKE_PAD * 2, H + SHAKE_PAD * 2);
   }
 
   function drawPlate(text, centerY, fontSize) {
