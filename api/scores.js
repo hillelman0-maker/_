@@ -30,6 +30,7 @@
 const GAMES = ["snake", "tetris", "doodle", "runner", "maze"];
 const MAX_SCORE = 10000000;
 const MAX_NAME = 14;
+const MAX_IP = 64;
 const BOARD_TTL = 60 * 60 * 24 * 10;
 
 /**
@@ -98,6 +99,32 @@ function cleanBucket(value) {
 function cleanPlayer(value) {
   if (typeof value !== "string") return "";
   return /^[a-zA-Z0-9_-]{6,40}$/.test(value) ? value : "";
+}
+
+/**
+ * כתובת ה־IP של הפונה, מכותרות הפרוקסי של Vercel בלבד — אין שדה IP בגוף
+ * הבקשה, אחרת אפשר לזייף אותו מהדפדפן.
+ * @param {any} req
+ * @returns {string}
+ */
+function ipOf(req) {
+  const headers = req.headers || {};
+  const forwarded = String(headers["x-forwarded-for"] || headers["x-real-ip"] || "");
+  const first = forwarded.split(",")[0].trim();
+  const raw = first || String((req.socket && req.socket.remoteAddress) || "");
+  const clean = raw.replace(/[^0-9a-fA-F:.]/g, "").slice(0, MAX_IP);
+  return clean || "unknown";
+}
+
+/**
+ * האם הפונה רשום כרמאי — api/cheats.js כותב את הסט הזה לפי IP.
+ * @param {RedisConfig} config
+ * @param {any} req
+ * @returns {Promise<boolean>}
+ */
+async function isCheater(config, req) {
+  const results = await redis(config, [["SISMEMBER", "cheaters", ipOf(req)]]);
+  return Number(results[0]) === 1;
 }
 
 /**
@@ -329,19 +356,22 @@ async function readScores(config, request, res) {
 }
 
 /**
- * רושם ניקוד חדש (אם יש) ומחזיר את התשובה.
+ * רושם ניקוד חדש (אם יש) ומחזיר את התשובה. ניקוד של רמאי לא נכתב לטבלה
+ * השבועית (השם נשאר ריק) — רק השיא האישי שלו מתעדכן.
  * @param {RedisConfig} config
  * @param {ParsedRequest} request
+ * @param {any} req
  * @param {any} res
  */
-async function writeScore(config, request, res) {
+async function writeScore(config, request, req, res) {
   const score = cleanScore(request.source.score);
   if (!score) return send(res, 400, { ok: false, error: "score" });
 
+  const cheater = await isCheater(config, req);
   const week = weekKey();
   const pipeline = buildPipeline({
     game: request.game, board: request.board, week: week, player: request.player,
-    name: cleanName(request.source.name), score: score, wanted: [request.board]
+    name: cheater ? "" : cleanName(request.source.name), score: score, wanted: [request.board]
   });
   const results = await redis(config, pipeline.commands);
   return send(res, 200, buildResponse(week, results, pipeline.bestReads, pipeline.topAt, pipeline.rankAt));
@@ -402,7 +432,7 @@ module.exports = async function handler(req, res) {
     if (!request.game) return send(res, 400, { ok: false, error: "game" });
     if (!request.board) return send(res, 400, { ok: false, error: "board" });
 
-    if (method === "POST") return await writeScore(config, request, res);
+    if (method === "POST") return await writeScore(config, request, req, res);
     return await readScores(config, request, res);
   } catch (error) {
     logFailure("handler", error);

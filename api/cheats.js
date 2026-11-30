@@ -19,7 +19,7 @@
  *   POST /api/cheats {action:"delete-name", name, player?, token}
  *   POST /api/cheats {action:"clear-scores", game, token}
  *   POST /api/cheats {action:"redirect", enabled, token}
- *   GET  /api/cheats?settings=1                     → {ok, redirect}
+ *   GET  /api/cheats?settings=1                     → {ok, redirect, cheater}
  *   GET  /api/cheats?token=...                      → {ok, redirect, cheaters:[...]}
  */
 
@@ -220,6 +220,17 @@ function toEntry(ip, flat) {
 }
 
 /**
+ * האם כתובת ה־IP של הפונה רשומה כרמאי (הסט שדיווח כותב).
+ * @param {RedisConfig} config
+ * @param {any} req
+ * @returns {Promise<boolean>}
+ */
+async function isCheaterIp(config, req) {
+  const results = await redis(config, [["SISMEMBER", "cheaters", ipOf(req)]]);
+  return Number(results[0]) === 1;
+}
+
+/**
  * רשימת הרמאים, החדשים והחוזרים ביותר קודם.
  * @param {RedisConfig} config
  * @returns {Promise<CheatEntry[]>}
@@ -356,15 +367,18 @@ async function handlePost(config, req, res, source) {
 }
 
 /**
- * מטפל ב־GET: הגדרה ציבורית, או רשימת הרמאים למנהל.
+ * מטפל ב־GET: הגדרה ציבורית (וגם אם הפונה עצמו רשום כרמאי), או רשימת הרמאים
+ * למנהל.
  * @param {RedisConfig} config
+ * @param {any} req
  * @param {any} res
  * @param {Record<string, unknown>} source
  */
-async function handleGet(config, res, source) {
+async function handleGet(config, req, res, source) {
   const redirect = await redirectEnabled(config);
   if (String(source.settings || "") === "1") {
-    return send(res, 200, { ok: true, redirect: redirect });
+    const cheater = await isCheaterIp(config, req);
+    return send(res, 200, { ok: true, redirect: redirect, cheater: cheater });
   }
   if (!isAdmin(source)) return send(res, 403, { ok: false, error: "auth" });
   const cheaters = await listCheaters(config);
@@ -389,7 +403,7 @@ module.exports = async function handler(req, res) {
 
     const source = sourceOf(req);
     if (method === "POST") return await handlePost(config, req, res, source);
-    return await handleGet(config, res, source);
+    return await handleGet(config, req, res, source);
   } catch (error) {
     logFailure("handler", error);
     return send(res, 500, { ok: false, error: "server" });

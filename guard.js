@@ -2,13 +2,14 @@
  * guard.js — זיהוי רמאות והפניית הלחיצה השלישית לאליאקספרס.
  *
  * תפקיד הקובץ: לדווח לשרת (api/cheats.js) על שחקן שפתח כלי פיתוח או החליף
- * פונקציות של המשחק, ולספור לחיצות על המסך — כל לחיצה שלישית מפנה לאליאקספרס,
- * כל עוד המנהל לא כיבה את זה בחלונית הניהול (admin.js קורא ל־GameGuard).
+ * פונקציות של המשחק, ולסמן אותו כרמאי. רק מי שסומן כרמאי (מקומית או לפי ה־IP
+ * ששמור בשרת) נספרות לו הלחיצות — כל לחיצה שלישית מפנה לאליאקספרס, וזה קורה
+ * רק כל עוד המנהל לא כיבה את זה בחלונית הניהול (admin.js קורא ל־GameGuard).
  *
  * הדיווח נשלח עם מזהה השחקן והשם השמור; השרת מוסיף את כתובת ה־IP שלו, כי
  * מהדפדפן אי אפשר לדעת אותה. אין כאן חוקי משחק ואין ציור — רק קלט ומודל.
  *
- * חוזה חיצוני: window.GameGuard = {game, report, setPanelOpen,
+ * חוזה חיצוני: window.GameGuard = {game, report, isCheater, setPanelOpen,
  * setRedirectEnabled, isRedirectEnabled}.
  */
 (function () {
@@ -17,6 +18,7 @@
   const ENDPOINT = "api/cheats";
   const ALIEXPRESS = "https://www.aliexpress.com/";
   const CLICKS_KEY = "guard:clicks";
+  const FLAG_KEY = "guard:flagged";
   const LOCAL_KEY = "guard:cheats";
   const MAX_LOCAL = 20;
   const REDIRECT_EVERY = 3;
@@ -28,6 +30,8 @@
   let redirectEnabled = true;
   /** @type {boolean} */
   let panelOpen = false;
+  /** @type {boolean} */
+  let cheaterFlagged = false;
   /** @type {number} */
   let clickCount = 0;
   /** @type {number} */
@@ -87,6 +91,31 @@
   }
 
   /**
+   * האם הדפדפן הזה כבר סומן כרמאי בעבר.
+   * @returns {boolean}
+   */
+  function readFlagged() {
+    try {
+      return localStorage.getItem(FLAG_KEY) === "1";
+    } catch (error) {
+      reportFailure("readFlagged", error);
+      return false;
+    }
+  }
+
+  /**
+   * מסמן את הדפדפן כרמאי — הסימון הוא מה שמפעיל את ההפניה לאליאקספרס.
+   */
+  function markCheater() {
+    cheaterFlagged = true;
+    try {
+      localStorage.setItem(FLAG_KEY, "1");
+    } catch (error) {
+      reportFailure("markCheater", error);
+    }
+  }
+
+  /**
    * שומר את הדיווח מקומית, כדי שחלונית הניהול תציג אותו גם בלי שרת.
    * @param {Record<string, unknown>} payload
    */
@@ -116,6 +145,7 @@
       player: playerId()
     };
     storeLocally(payload);
+    markCheater();
     if (typeof fetch !== "function") return;
     try {
       fetch(ENDPOINT, {
@@ -193,11 +223,12 @@
   }
 
   /**
-   * סופר לחיצה, וכל לחיצה שלישית מפנה לאליאקספרס כשההפנייה פעילה.
+   * סופר לחיצה של רמאי בלבד, וכל לחיצה שלישית שלו מפנה לאליאקספרס כשההפנייה
+   * פעילה. שחקן שלא סומן כרמאי לא נספר ולא מופנה לשום מקום.
    * @param {PointerEvent} event
    */
   function countClick(event) {
-    if (panelOpen) return;
+    if (panelOpen || !cheaterFlagged) return;
     const target = event.target;
     if (target && target.closest && target.closest("[data-guard-skip]")) return;
     clickCount = readClicks() + 1;
@@ -207,14 +238,17 @@
   }
 
   /**
-   * קורא מהשרת אם ההפנייה פעילה. כשאין שרת — נשארת פעילה.
+   * קורא מהשרת את מצב ההפנייה ואם כתובת ה־IP הזו כבר רשומה כרמאית. כשאין שרת
+   * נשאר רק הסימון המקומי — ולכן מי שלא רימה לא מופנה לאליאקספרס.
    */
   function loadSettings() {
     if (typeof fetch !== "function") return;
     fetch(ENDPOINT + "?settings=1", { cache: "no-store" })
       .then(response => (response.ok ? response.json() : null))
       .then(data => {
-        if (data && data.ok && data.redirect === false) redirectEnabled = false;
+        if (!data || !data.ok) return;
+        if (data.redirect === false) redirectEnabled = false;
+        if (data.cheater === true) markCheater();
       })
       .catch(error => reportFailure("settings", error));
   }
@@ -235,6 +269,7 @@
     }, 5000);
   }
 
+  cheaterFlagged = readFlagged();
   document.addEventListener("keydown", watchShortcuts, true);
   document.addEventListener("pointerdown", countClick, true);
   window.addEventListener("load", startWatching);
@@ -243,6 +278,14 @@
   window.GameGuard = {
     game: gameName,
     report: reportCheat,
+
+    /**
+     * האם הדפדפן הזה סומן כרמאי (ורק אז ההפנייה חלה עליו).
+     * @returns {boolean}
+     */
+    isCheater: function () {
+      return cheaterFlagged;
+    },
 
     /**
      * חלונית הניהול מדווחת שהיא פתוחה, כדי לחיצות בתוכה לא ייספרו.
