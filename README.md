@@ -18,7 +18,7 @@ then open `http://127.0.0.1:8124/`.
 - `snake.html` — סנייק (חצים/WASD, כפתורי מהירות).
 - `runner.html` — רץ אינסופי (רווח/חץ למעלה לקפיצה).
 - `doodle.html` — דודלג'אמפ (חצים/החלקה).
-- `spend.html` — Spend Tora Omada Money: בזבוז של $100,000,000 על מוצרים (ניהול בסיסמה מוסיף מוצרים ותמונות).
+- `spend.html` — Spend Tora Omada Money: בזבוז של $100,000,000,000 על מוצרים (שדה "כמות" קובע כמה קונים בכל לחיצה); הקטלוג הוא מערך `PRODUCTS` בתוך הדף.
 - `build_hero.py` — סקריפט PIL ליצירת `assets/hero.png`.
 - `build_tile.py` — סקריפט PIL ליצירת `assets/tile-spend.webp`.
 - `assets/` — תמונות ואריחים.
