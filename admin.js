@@ -245,7 +245,23 @@
   }
 
   /**
-   * שורה אחת ברשימת הרמאים, עם כפתור למחיקת השיאים שלהם.
+   * כפתור פעולה משנית לשורה ברשימה.
+   * @param {string} label
+   * @param {() => void} onClick
+   * @returns {HTMLButtonElement}
+   */
+  function actionButton(label, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ghost";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  /**
+   * שורה אחת ברשימת הרמאים, עם כפתור למחיקת השיאים שלהם ועם כפתור להסרת
+   * הרמאי עצמו מהרשימה.
    * @param {Record<string, unknown>} entry
    * @param {boolean} localOnly
    * @returns {HTMLElement}
@@ -273,12 +289,8 @@
 
     const actions = document.createElement("div");
     actions.className = "guard-row";
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "ghost";
-    button.textContent = "מחק שיאים";
-    button.addEventListener("click", () => deleteEntry(entry));
-    actions.appendChild(button);
+    actions.appendChild(actionButton("מחק שיאים", () => deleteEntry(entry)));
+    actions.appendChild(actionButton("מחק מהרשימה", () => forgetCheater(entry, localOnly)));
     row.appendChild(actions);
     return row;
   }
@@ -353,6 +365,43 @@
       return;
     }
     setStatus("נמחקו " + Number(result.removed || 0) + " רשומות");
+  }
+
+  /**
+   * מסיר רמאי מרשימת הרמאים: רישום מקומי נמחק מהדפדפן, ורישום מהשרת נמחק
+   * מהשרת והרשימה נטענת מחדש.
+   * @param {Record<string, unknown>} entry
+   * @param {boolean} localOnly
+   */
+  async function forgetCheater(entry, localOnly) {
+    const ip = String(entry.ip || "");
+    if (localOnly) {
+      removeLocalCheater(ip);
+      renderCheaters(localCheaters(), true);
+      setStatus("הרישום המקומי הוסר");
+      return;
+    }
+    setStatus("מסיר את הרמאי מהרשימה…");
+    const result = await adminPost({ action: "forget-cheater", ip: ip });
+    if (!result || !result.ok) {
+      setStatus("ההסרה נכשלה — אין חיבור לשרת");
+      return;
+    }
+    await load();
+    setStatus("הרמאי הוסר מהרשימה");
+  }
+
+  /**
+   * מוחק רישום רמאות מקומי לפי כתובת IP.
+   * @param {string} ip
+   */
+  function removeLocalCheater(ip) {
+    try {
+      const kept = localCheaters().filter(entry => String(entry.ip || "") !== ip);
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(kept));
+    } catch (error) {
+      reportFailure("removeLocalCheater", error);
+    }
   }
 
   /**

@@ -17,6 +17,7 @@
  * API:
  *   POST /api/cheats {action:"report", game, reason, name?, player?}
  *   POST /api/cheats {action:"delete-name", name, player?, token}
+ *   POST /api/cheats {action:"forget-cheater", ip, token}
  *   POST /api/cheats {action:"clear-scores", game, token}
  *   POST /api/cheats {action:"redirect", enabled, token}
  *   GET  /api/cheats?settings=1                     → {ok, redirect, cheater}
@@ -299,6 +300,32 @@ async function deleteEntry(config, source) {
 }
 
 /**
+ * מנטרל כתובת IP שהגיעה מהדפדפן ומגביל לאורך הקבוע.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function cleanIp(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[^0-9a-fA-F:.]/g, "").slice(0, MAX_IP);
+}
+
+/**
+ * מסיר רמאי מרשימת הרמאים ומוחק את רשומת הדיווחים שלו.
+ * @param {RedisConfig} config
+ * @param {unknown} value
+ * @returns {Promise<number>} מספר הרשומות שנמחקו
+ */
+async function forgetCheater(config, value) {
+  const ip = cleanIp(value);
+  if (!ip || ip === "unknown") return 0;
+  const results = await redis(config, [
+    ["SREM", "cheaters", ip],
+    ["DEL", "cheat:" + ip]
+  ]);
+  return results.reduce((total, result) => total + (Number(result) || 0), 0);
+}
+
+/**
  * מוחק את כל לוחות השבוע והשיאים האישיים של משחק אחד.
  * @param {RedisConfig} config
  * @param {unknown} gameValue
@@ -354,6 +381,10 @@ async function handlePost(config, req, res, source) {
   if (action === "delete-name") {
     const removed = await deleteEntry(config, source);
     return send(res, 200, { ok: true, removed: removed });
+  }
+  if (action === "forget-cheater") {
+    await forgetCheater(config, source.ip);
+    return send(res, 200, { ok: true });
   }
   if (action === "clear-scores") {
     const removed = await clearGame(config, source.game);
