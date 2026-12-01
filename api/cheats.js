@@ -16,12 +16,18 @@
  *
  * API:
  *   POST /api/cheats {action:"report", game, reason, name?, player?}
- *   POST /api/cheats {action:"delete-name", name, player?, token}
- *   POST /api/cheats {action:"forget-cheater", ip, token}
- *   POST /api/cheats {action:"clear-scores", game, token}
- *   POST /api/cheats {action:"redirect", enabled, token}
+ *   POST /api/cheats {action:"login", password}                   → {ok}
+ *   POST /api/cheats {action:"list", password}                    → {ok, redirect, cheaters:[...]}
+ *   POST /api/cheats {action:"delete-name", name, player?, password}
+ *   POST /api/cheats {action:"forget-cheater", ip, password}
+ *   POST /api/cheats {action:"clear-scores", game, password}
+ *   POST /api/cheats {action:"redirect", enabled, password}
  *   GET  /api/cheats?settings=1                     → {ok, redirect, cheater}
- *   GET  /api/cheats?token=...                      → {ok, redirect, cheaters:[...]}
+ *
+ * הסיסמה של המנהל נבדקת רק כאן, בצד השרת (ADMIN_PASSWORD במשתני הסביבה, או
+ * ברירת המחדל שבקובץ). היא לא נשלחת לדפדפן, ולכן מי שקורא את הקוד בדפדפן לא
+ * יכול להסיר את עצמו מרשימת הרמאים ולא לקרוא את כתובות ה־IP של אחרים.
+ * ניסיונות כניסה כושלים נספרים לפי IP ונחסמים אחרי LOGIN_LIMIT לשעה.
  *
  * רשומה שסיבתה "devtools" נוצרה בבדיקה שהוסרה (פתיחת כלי פיתוח או שינוי גודל
  * חלון), ולכן היא דיווח שווא: כשהיא מתגלה במהלך ?settings=1 היא נמחקת
@@ -29,7 +35,11 @@
  */
 
 const GAMES = ["snake", "tetris", "doodle", "runner", "maze"];
-const ADMIN_TOKEN = "hifridma";
+const ADMIN_PASSWORD = process.env && process.env.ADMIN_PASSWORD
+  ? String(process.env.ADMIN_PASSWORD)
+  : "vkkprhsni";
+const LOGIN_LIMIT = 10;
+const LOGIN_TTL = 60 * 60;
 const MAX_IP = 64;
 const MAX_TEXT = 32;
 const MAX_NAME = 14;
@@ -172,12 +182,58 @@ function cleanPlayer(value) {
 }
 
 /**
- * האם הבקשה נושאת את טוקן המנהל.
+ * האם הבקשה נושאת את סיסמת המנהל הנכונה.
  * @param {Record<string, unknown>} source
  * @returns {boolean}
  */
 function isAdmin(source) {
-  return String(source.token || "") === ADMIN_TOKEN;
+  const password = typeof source.password === "string" ? source.password : "";
+  return password.length > 0 && password === ADMIN_PASSWORD;
+}
+
+/**
+ * האם כתובת ה־IP מיצתה את ניסיונות הכניסה שלה בשעה האחרונה.
+ * @param {RedisConfig} config
+ * @param {string} ip
+ * @returns {Promise<boolean>}
+ */
+async function tooManyAttempts(config, ip) {
+  const results = await redis(config, [["GET", "login:" + ip]]);
+  return Number(results[0] || 0) >= LOGIN_LIMIT;
+}
+
+/**
+ * רושם ניסיון כניסה כושל, עם תפוגה של שעה.
+ * @param {RedisConfig} config
+ * @param {string} ip
+ * @returns {Promise<void>}
+ */
+async function recordFailedLogin(config, ip) {
+  await redis(config, [
+    ["INCR", "login:" + ip],
+    ["EXPIRE", "login:" + ip, String(LOGIN_TTL)]
+  ]);
+}
+
+/**
+ * כניסת מנהל: הסיסמה נבדקת כאן בלבד, וניסיונות כושלים נספרים לפי IP.
+ * @param {RedisConfig} config
+ * @param {any} req
+ * @param {any} res
+ * @param {Record<string, unknown>} source
+ * @returns {Promise<void>}
+ */
+async function handleLogin(config, req, res, source) {
+  const ip = ipOf(req);
+  if (await tooManyAttempts(config, ip)) {
+    return send(res, 429, { ok: false, error: "attempts" });
+  }
+  if (!isAdmin(source)) {
+    await recordFailedLogin(config, ip);
+    return send(res, 403, { ok: false, error: "auth" });
+  }
+  await redis(config, [["DEL", "login:" + ip]]);
+  return send(res, 200, { ok: true });
 }
 
 /**
@@ -399,7 +455,12 @@ async function handlePost(config, req, res, source) {
     await reportCheat(config, req, source);
     return send(res, 200, { ok: true });
   }
+  if (action === "login") return await handleLogin(config, req, res, source);
   if (!isAdmin(source)) return send(res, 403, { ok: false, error: "auth" });
+  if (action === "list") {
+    const cheaters = await listCheaters(config);
+    return send(res, 200, { ok: true, redirect: await redirectEnabled(config), cheaters: cheaters });
+  }
   if (action === "delete-name") {
     const removed = await deleteEntry(config, source);
     return send(res, 200, { ok: true, removed: removed });
@@ -420,22 +481,21 @@ async function handlePost(config, req, res, source) {
 }
 
 /**
- * מטפל ב־GET: הגדרה ציבורית (וגם אם הפונה עצמו רשום כרמאי), או רשימת הרמאים
- * למנהל.
+ * מטפל ב־GET: רק ההגדרה הציבורית (וגם אם הפונה עצמו רשום כרמאי). רשימת
+ * הרמאים אינה נגישה ב־GET, כדי שהיא לא תופיע בכתובות ובלוגים — היא מוחזרת
+ * רק בפעולת "list" שמאחורי סיסמת המנהל.
  * @param {RedisConfig} config
  * @param {any} req
  * @param {any} res
  * @param {Record<string, unknown>} source
  */
 async function handleGet(config, req, res, source) {
-  const redirect = await redirectEnabled(config);
-  if (String(source.settings || "") === "1") {
-    const cheater = await isCheaterIp(config, req);
-    return send(res, 200, { ok: true, redirect: redirect, cheater: cheater });
+  if (String(source.settings || "") !== "1") {
+    return send(res, 403, { ok: false, error: "auth" });
   }
-  if (!isAdmin(source)) return send(res, 403, { ok: false, error: "auth" });
-  const cheaters = await listCheaters(config);
-  return send(res, 200, { ok: true, redirect: redirect, cheaters: cheaters });
+  const redirect = await redirectEnabled(config);
+  const cheater = await isCheaterIp(config, req);
+  return send(res, 200, { ok: true, redirect: redirect, cheater: cheater });
 }
 
 /**

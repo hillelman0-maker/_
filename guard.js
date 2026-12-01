@@ -13,8 +13,14 @@
  * סימון רמאי שנוצר בבדיקות שהוסרו (פתיחת כלי פיתוח / גודל חלון) נמחק פעם
  * אחת בטעינה, כדי שמי שסומן בטעות לא יופנה לאליאקספרס יותר.
  *
+ * הגנת קוד: תפריט הלחיצה הימנית, F12, ‏Ctrl+Shift+I/J/C/K ו־Ctrl+U חסומים,
+ * ואובייקטי ה־API של המשחק (OnlineScores, MazeGame, GameGuard) מוקפאים אחרי
+ * הטעינה, כך שפקודה בקונסולה לא יכולה להחליף אותם. זו הגנה בסיסית ולא הצפנה:
+ * מי שמתעקש יכול עדיין לקרוא את הקבצים מהרשת.
+ *
  * חוזה חיצוני: window.GameGuard = {game, report, isCheater, setPanelOpen,
- * setRedirectEnabled, isRedirectEnabled}.
+ * isRedirectEnabled}. אין setter להפנייה, כדי שפקודה בקונסולה לא תוכל
+ * לכבות אותה.
  */
 (function () {
   "use strict";
@@ -311,15 +317,57 @@
   }
 
   /**
+   * חוסם את תפריט הלחיצה הימנית, שדרכו מגיעים ל"הצג מקור" ולכלי הפיתוח.
+   * @param {MouseEvent} event
+   */
+  function blockContextMenu(event) {
+    event.preventDefault();
+  }
+
+  /**
+   * חוסם את קיצורי המקלדת שמציגים את הקוד: F12, ‏Ctrl+Shift+I/J/C/K ו־Ctrl+U.
+   * @param {KeyboardEvent} event
+   */
+  function blockSourceKeys(event) {
+    const key = String(event.key || "").toLowerCase();
+    const opensInspector = (event.ctrlKey || event.metaKey) && event.shiftKey &&
+      ["i", "j", "c", "k"].indexOf(key) >= 0;
+    const opensSource = (event.ctrlKey || event.metaKey) && key === "u";
+    if (event.key === "F12" || opensInspector || opensSource) event.preventDefault();
+  }
+
+  /**
+   * מקפיא אובייקט API של המשחק ומונע החלפה שלו מהקונסולה. אובייקט שלא נטען
+   * בדף הזה פשוט מדולג.
+   * @param {string} name
+   */
+  function freezeApi(name) {
+    const api = window[name];
+    if (!api || typeof api !== "object") return;
+    Object.freeze(api);
+    try {
+      Object.defineProperty(window, name, { value: api, writable: false, configurable: false });
+    } catch (error) {
+      reportFailure("freezeApi " + name, error);
+    }
+  }
+
+  /**
    * מתחיל לעקוב אחרי רמאות אחרי שכל סקריפטי הדף נטענו — אז כל נקודות
-   * הכניסה של המשחק כבר קיימות וניתן לצלם אותן.
+   * הכניסה של המשחק כבר קיימות וניתן לצלם אותן. לפני הצילום האובייקטים
+   * מוקפאים, כך שהחלפה שלהם מהקונסולה כבר לא אפשרית.
    */
   function startWatching() {
+    freezeApi("OnlineScores");
+    freezeApi("MazeGame");
+    freezeApi("GameGuard");
     const points = entryPoints();
     watchTamper(points, snapshotOf(points));
   }
 
   migrateFlag();
+  document.addEventListener("contextmenu", blockContextMenu);
+  document.addEventListener("keydown", blockSourceKeys, true);
   cheaterFlagged = readFlagged();
   document.addEventListener("pointerdown", countClick, true);
   window.addEventListener("load", startWatching);
@@ -346,14 +394,7 @@
     },
 
     /**
-     * @param {boolean} value
-     */
-    setRedirectEnabled: function (value) {
-      redirectEnabled = !!value;
-    },
-
-    /**
-     * @returns {boolean}
+     * @returns {boolean} מצב ההפנייה כפי שנקרא מהשרת (או ברירת המחדל)
      */
     isRedirectEnabled: function () {
       return redirectEnabled;

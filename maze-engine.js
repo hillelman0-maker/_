@@ -1482,15 +1482,24 @@
 
   /* ---------- קלט ---------- */
 
-  function keyName(event) {
-    return event.key;
+  /**
+   * האם האירוע הוא המקש המבוקש. הבדיקה לפי שם המקש וגם לפי מיקומו הפיזי
+   * (event.code), כדי ש־WASD יעבוד גם כשמקלדת המשתמש בפריסה אחרת או כש־Caps Lock דולק.
+   * @param {KeyboardEvent} event
+   * @param {string} key
+   * @param {string} code
+   * @returns {boolean}
+   */
+  function isKey(event, key, code) {
+    const name = String(event.key || "").toLowerCase();
+    return name === key || String(event.code || "") === code;
   }
 
   function press(event) {
-    const key = keyName(event);
-    const left = key === "ArrowLeft" || key === "a" || key === "A";
-    const right = key === "ArrowRight" || key === "d" || key === "D";
-    const jump = key === "ArrowUp" || key === " " || key === "Spacebar" || key === "w" || key === "W";
+    const left = isKey(event, "arrowleft", "ArrowLeft") || isKey(event, "a", "KeyA");
+    const right = isKey(event, "arrowright", "ArrowRight") || isKey(event, "d", "KeyD");
+    const jump = isKey(event, "arrowup", "ArrowUp") || isKey(event, " ", "Space") ||
+      isKey(event, "spacebar", "Space") || isKey(event, "w", "KeyW");
     if (!left && !right && !jump) return;
     event.preventDefault();
     if (left) keys.left = true;
@@ -1502,14 +1511,14 @@
   }
 
   function release(event) {
-    const key = keyName(event);
-    if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = false;
-    if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
-    if (key === "ArrowUp" || key === " " || key === "Spacebar" || key === "w" || key === "W") jumpHeld = false;
+    if (isKey(event, "arrowleft", "ArrowLeft") || isKey(event, "a", "KeyA")) keys.left = false;
+    if (isKey(event, "arrowright", "ArrowRight") || isKey(event, "d", "KeyD")) keys.right = false;
+    if (isKey(event, "arrowup", "ArrowUp") || isKey(event, " ", "Space") ||
+      isKey(event, "spacebar", "Space") || isKey(event, "w", "KeyW")) jumpHeld = false;
   }
 
   document.addEventListener("keydown", event => {
-    if (event.key === "r" || event.key === "R") {
+    if (isKey(event, "r", "KeyR")) {
       loadLevel(levelIndex);
       return;
     }

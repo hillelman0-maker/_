@@ -3,7 +3,11 @@
  * מחיקת שיאים והדלקה/כיבוי של ההפנייה לאליאקספרס.
  *
  * תפקיד הקובץ: ממשק בלבד. הפעולות עצמן (מחיקת שיאים, רשימת ה־IP והגדרת
- * ההפנייה) קורות ב־api/cheats.js, והשרת הוא שמאשר אותן לפי הטוקן.
+ * ההפנייה) קורות ב־api/cheats.js, והשרת הוא שמאשר אותן לפי הסיסמה.
+ *
+ * הסיסמה נשלחת לשרת והוא היחיד שמכיר אותה — אין טוקן בקוד הזה, ולכן מי
+ * שפותח את כלי הפיתוח לא יכול להסיר רמאי ולא לקרוא את רשימת כתובות ה־IP.
+ * הסיסמה נשמרת בזיכרון הדף בלבד, כך שכל טעינה דורשת אותה מחדש.
  *
  * תלוי ב־guard.js (window.GameGuard) — הוא זה שסופר לחיצות ומדווח רמאות.
  */
@@ -11,8 +15,7 @@
   "use strict";
 
   const ENDPOINT = "api/cheats";
-  const TOKEN = "hifridma";
-  const UNLOCK_KEY = "guard:admin";
+  const LEGACY_KEY = "guard:admin";
   const LOCAL_KEY = "guard:cheats";
   const REASONS = {
     "scores-hook": "החלפת פונקציות השיאים מהקונסולה",
@@ -54,6 +57,8 @@
   let errorEl = null;
   let redirectBtn = null;
   let redirectEnabled = true;
+  /** @type {string} */
+  let password = "";
 
   /**
    * @param {string} where
@@ -151,7 +156,7 @@
   }
 
   /**
-   * פותח את החלונית; מי שפתח אותה כבר פעם אחת במחשב הזה לא ממלא שוב סיסמה.
+   * פותח את החלונית; כל עוד הסיסמה אומתה בדף הזה לא צריך להקליד אותה שוב.
    */
   function open() {
     if (!panel) return;
@@ -175,15 +180,69 @@
   }
 
   /**
-   * @returns {boolean} האם הסיסמה הוזנה נכון בסשן הזה
+   * @returns {boolean} האם הסיסמה אומתה מול השרת בסשן הזה
    */
   function isUnlocked() {
+    return password !== "";
+  }
+
+  /**
+   * מציג הודעת שגיאה בטופס הסיסמה.
+   * @param {string} text
+   */
+  function showError(text) {
+    errorEl.textContent = text;
+    errorEl.hidden = false;
+  }
+
+  /**
+   * נועל את החלונית חזרה לטופס הסיסמה (סיסמה שנדחתה או ניסיונות חסומים).
+   * @param {string} message
+   */
+  function lock(message) {
+    password = "";
+    loginBox.hidden = false;
+    bodyBox.hidden = true;
+    showError(message);
+    panel.querySelector("[data-pass]").focus();
+  }
+
+  /**
+   * מוחק את הטוקן הישן שנשמר בסשן לפני שהסיסמה עברה לשרת.
+   */
+  function dropLegacyToken() {
     try {
-      return sessionStorage.getItem(UNLOCK_KEY) === TOKEN;
+      sessionStorage.removeItem(LEGACY_KEY);
     } catch (error) {
       reportFailure("sessionStorage", error);
-      return false;
     }
+  }
+
+  /**
+   * שולח את הסיסמה לשרת ומאמת אותה. בלי אישור שרת אין מצב מנהל.
+   */
+  async function unlock() {
+    const input = panel.querySelector("[data-pass]");
+    const value = String(input.value || "").trim();
+    if (!value) {
+      showError("צריך סיסמה");
+      input.focus();
+      return;
+    }
+    password = value;
+    const result = await adminPost({ action: "login" });
+    if (!result || !result.ok) {
+      password = "";
+      if (result && result.error === "attempts") showError("יותר מדי ניסיונות — נסו בעוד שעה");
+      else if (result && result.error === "auth") showError("סיסמה שגויה");
+      else showError("אין חיבור לשרת");
+      input.select();
+      return;
+    }
+    input.value = "";
+    errorEl.hidden = true;
+    showBody();
+    load();
   }
 
   /**
@@ -196,24 +255,17 @@
   }
 
   /**
-   * בודק את הסיסמה שהוזנה.
+   * קורא JSON מתשובת השרת; תשובה שאינה JSON נרשמת ללוג.
+   * @param {Response} response
+   * @returns {Promise<any>}
    */
-  function unlock() {
-    const input = panel.querySelector("[data-pass]");
-    const value = String(input.value || "").trim();
-    if (value !== TOKEN) {
-      errorEl.hidden = false;
-      input.select();
-      return;
-    }
+  async function readJson(response) {
     try {
-      sessionStorage.setItem(UNLOCK_KEY, TOKEN);
+      return await response.json();
     } catch (error) {
-      reportFailure("sessionStorage", error);
+      reportFailure("response.json", error);
+      return null;
     }
-    input.value = "";
-    showBody();
-    load();
   }
 
   /**
@@ -226,10 +278,12 @@
       const response = await fetch(ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.assign({ token: TOKEN }, body))
+        body: JSON.stringify(Object.assign({ password: password }, body))
       });
+      if (response.status === 403) return { ok: false, error: "auth" };
+      if (response.status === 429) return { ok: false, error: "attempts" };
       if (!response.ok) throw new Error("http " + response.status);
-      return await response.json();
+      return await readJson(response);
     } catch (error) {
       reportFailure("adminPost", error);
       return null;
@@ -342,27 +396,26 @@
   }
 
   /**
-   * טוען מהשרת את רשימת הרמאים ואת מצב ההפנייה.
+   * טוען מהשרת את רשימת הרמאים ואת מצב ההפנייה. בלי אישור שרת אין רשימה.
    */
   async function load() {
     setStatus("טוען…");
-    try {
-      const url = ENDPOINT + "?token=" + encodeURIComponent(TOKEN);
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error("http " + response.status);
-      const data = await response.json();
-      if (!data || !data.ok) throw new Error("payload");
+    const data = await adminPost({ action: "list" });
+    if (data && data.ok) {
       redirectEnabled = data.redirect !== false;
       paintRedirect();
       renderCheaters(Array.isArray(data.cheaters) ? data.cheaters : [], false);
       setStatus("מחובר לשרת · משחק: " + gameName());
-    } catch (error) {
-      reportFailure("load", error);
-      redirectEnabled = window.GameGuard ? window.GameGuard.isRedirectEnabled() : true;
-      paintRedirect();
-      renderCheaters(localCheaters(), true);
-      setStatus("אין חיבור לשרת — מוצגים רישומים מקומיים בלבד");
+      return;
     }
+    if (data && data.error === "auth") {
+      lock("הסיסמה נדחתה — הזינו סיסמה מחדש");
+      return;
+    }
+    redirectEnabled = window.GameGuard ? window.GameGuard.isRedirectEnabled() : true;
+    paintRedirect();
+    renderCheaters(localCheaters(), true);
+    setStatus("אין חיבור לשרת — מוצגים רישומים מקומיים בלבד");
   }
 
   /**
@@ -440,7 +493,6 @@
     const next = !redirectEnabled;
     redirectEnabled = next;
     paintRedirect();
-    if (window.GameGuard) window.GameGuard.setRedirectEnabled(next);
     const result = await adminPost({ action: "redirect", enabled: next });
     if (!result || !result.ok) {
       setStatus("ההגדרה עודכנה בדפדפן הזה בלבד — אין חיבור לשרת");
@@ -450,6 +502,7 @@
   }
 
   injectStyle();
+  dropLegacyToken();
   buildCube();
   panel = buildPanel();
   wirePanel();

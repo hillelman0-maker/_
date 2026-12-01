@@ -1667,8 +1667,10 @@
     });
 
     function setKey(event, down) {
-      const key = event.key;
-      const jumping = key === " " || key === "Spacebar" || key === "ArrowUp" || key === "w" || key === "W";
+      const key = String(event.key || "").toLowerCase();
+      const code = String(event.code || "");
+      const jumping = key === " " || key === "spacebar" || key === "arrowup" || key === "w" ||
+        code === "Space" || code === "ArrowUp" || code === "KeyW";
       if (jumping) {
         if (down) {
           event.preventDefault();
@@ -1677,18 +1679,18 @@
         }
         return;
       }
-      const ducking = key === "ArrowDown" || key === "s" || key === "S";
+      const ducking = key === "arrowdown" || key === "s" || code === "ArrowDown" || code === "KeyS";
       if (ducking) {
         event.preventDefault();
         duckHeld = down;
         return;
       }
       if (!down) return;
-      if (key === "p" || key === "P") {
+      if (key === "p") {
         event.preventDefault();
         togglePause();
       }
-      if (key === "r" || key === "R") {
+      if (key === "r") {
         event.preventDefault();
         restart();
       }
@@ -1752,6 +1754,7 @@
       saveLeader(name, value);
       OnlineScores.submit(ONLINE.game, ONLINE.board, name, value).then(applyOnline);
       recordForm.hidden = true;
+      recordName.blur();
       overlayText.textContent = "נרשמת בלוח המובילים עם ₪ " + value.toLocaleString("he-IL") + "!";
     });
 

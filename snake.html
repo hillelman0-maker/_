@@ -1161,18 +1161,25 @@
       drawHead(snake[0]);
     }
 
+    const DIRECTION_BY_NAME = {
+      arrowup: [0, -1],
+      arrowdown: [0, 1],
+      arrowleft: [-1, 0],
+      arrowright: [1, 0],
+      w: [0, -1],
+      s: [0, 1],
+      a: [-1, 0],
+      d: [1, 0],
+      keyw: [0, -1],
+      keys: [0, 1],
+      keya: [-1, 0],
+      keyd: [1, 0]
+    };
+
     document.addEventListener("keydown", event => {
-      const keys = {
-        ArrowUp: [0, -1],
-        ArrowDown: [0, 1],
-        ArrowLeft: [-1, 0],
-        ArrowRight: [1, 0],
-        w: [0, -1],
-        s: [0, 1],
-        a: [-1, 0],
-        d: [1, 0]
-      };
-      const next = keys[event.key];
+      const name = String(event.key || "").toLowerCase();
+      const code = String(event.code || "").toLowerCase();
+      const next = DIRECTION_BY_NAME[name] || DIRECTION_BY_NAME[code];
       if (!next) return;
       event.preventDefault();
       setDir(next[0], next[1]);
@@ -1226,6 +1233,7 @@
       saveLeader(name, score);
       OnlineScores.submit(ONLINE.game, ONLINE.board, name, score).then(applyOnline);
       recordForm.hidden = true;
+      recordName.blur();
       overlayText.textContent = "נרשמת בלוח המובילים עם " + score.toLocaleString("en-US") + "!";
     });
 

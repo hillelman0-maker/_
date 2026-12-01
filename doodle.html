@@ -1157,9 +1157,10 @@
     }
 
     function setKey(event, down) {
-      const key = event.key;
-      const left = key === "ArrowLeft" || key === "a" || key === "A";
-      const right = key === "ArrowRight" || key === "d" || key === "D";
+      const key = String(event.key || "").toLowerCase();
+      const code = String(event.code || "");
+      const left = key === "arrowleft" || key === "a" || code === "ArrowLeft" || code === "KeyA";
+      const right = key === "arrowright" || key === "d" || code === "ArrowRight" || code === "KeyD";
       if (!left && !right) return false;
       event.preventDefault();
       if (left) keyLeft = down;
@@ -1203,6 +1204,7 @@
       saveLeader(name, score);
       OnlineScores.submit(ONLINE.game, ONLINE.board, name, score).then(applyOnline);
       recordForm.hidden = true;
+      recordName.blur();
       overlayText.textContent = "נרשמת בלוח המובילים עם גובה " + score.toLocaleString("en-US") + "!";
     });
 
