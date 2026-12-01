@@ -14,6 +14,12 @@
   const TOKEN = "hifridma";
   const UNLOCK_KEY = "guard:admin";
   const LOCAL_KEY = "guard:cheats";
+  const REASONS = {
+    "scores-hook": "החלפת פונקציות השיאים מהקונסולה",
+    "engine-hook": "החלפת מנוע המשחק מהקונסולה",
+    "guard-hook": "ניסיון לעקוף את השומר",
+    devtools: "פתיחת כלי פיתוח (בדיקה שהוסרה)"
+  };
 
   const CSS = [
     ".guard-cube{position:fixed;left:12px;bottom:12px;z-index:60;width:26px;height:26px;padding:0;display:grid;place-items:center;",
@@ -245,6 +251,16 @@
   }
 
   /**
+   * מתרגם קוד סיבה שמגיע מהדפדפן לטקסט קריא ברשימה.
+   * @param {unknown} value
+   * @returns {string}
+   */
+  function reasonLabel(value) {
+    const reason = String(value || "");
+    return REASONS[reason] || reason || "—";
+  }
+
+  /**
    * כפתור פעולה משנית לשורה ברשימה.
    * @param {string} label
    * @param {() => void} onClick
@@ -277,7 +293,7 @@
     const who = document.createElement("span");
     who.className = "guard-meta";
     who.textContent = "IP: " + String(entry.ip || "—") + " · " + String(entry.game || "—") +
-      " · " + String(entry.reason || "—");
+      " · " + reasonLabel(entry.reason);
     row.appendChild(who);
 
     const when = document.createElement("span");

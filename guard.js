@@ -1,8 +1,9 @@
 /*
  * guard.js — זיהוי רמאות והפניית הלחיצה השלישית לאליאקספרס.
  *
- * תפקיד הקובץ: לדווח לשרת (api/cheats.js) על שחקן שפתח כלי פיתוח או החליף
- * פונקציות של המשחק, ולסמן אותו כרמאי. רק מי שסומן כרמאי (מקומית או לפי ה־IP
+ * תפקיד הקובץ: לדווח לשרת (api/cheats.js) על שחקן שהריץ פקודה בקונסולה ושינה
+ * בה את קוד המשחק (החליף את אובייקט השיאים, את מנוע המשחק או את השומר עצמו),
+ * ולסמן אותו כרמאי. פתיחת כלי פיתוח לבדה, זום או שינוי גודל חלון אינם רמאות. רק מי שסומן כרמאי (מקומית או לפי ה־IP
  * ששמור בשרת) נספרות לו הלחיצות — כל לחיצה שלישית מפנה לאליאקספרס, וזה קורה
  * רק כל עוד המנהל לא כיבה את זה בחלונית הניהול (admin.js קורא ל־GameGuard).
  *
@@ -23,8 +24,7 @@
   const MAX_LOCAL = 20;
   const REDIRECT_EVERY = 3;
   const GAME_NAMES = ["maze", "snake", "tetris", "doodle", "runner"];
-  const DEVTOOLS_WIDTH = 240;
-  const DEVTOOLS_HEIGHT = 260;
+  const TAMPER_INTERVAL = 1000;
 
   /** @type {boolean} */
   let redirectEnabled = true;
@@ -34,8 +34,6 @@
   let cheaterFlagged = false;
   /** @type {number} */
   let clickCount = 0;
-  /** @type {number} */
-  let devtoolsStreak = 0;
   /** @type {Set<string>} */
   const reportedReasons = new Set();
 
@@ -116,6 +114,21 @@
   }
 
   /**
+   * מסיר את הסימון המקומי והלחיצות שנצברו — כשהשרת מדווח שהדפדפן הזה כבר
+   * לא רשום כרמאי (למשל אחרי שהמנהל הסיר אותו מהרשימה).
+   */
+  function clearFlag() {
+    cheaterFlagged = false;
+    clickCount = 0;
+    try {
+      localStorage.removeItem(FLAG_KEY);
+      localStorage.removeItem(CLICKS_KEY);
+    } catch (error) {
+      reportFailure("clearFlag", error);
+    }
+  }
+
+  /**
    * שומר את הדיווח מקומית, כדי שחלונית הניהול תציג אותו גם בלי שרת.
    * @param {Record<string, unknown>} payload
    */
@@ -162,39 +175,61 @@
   }
 
   /**
-   * האם חלון כלי הפיתוח פתוח (הפרש בין חלון החלון לאזור התוכן).
-   * @returns {boolean}
+   * נקודות הכניסה שהדף חושף: אובייקטים ופונקציות שאפשר להחליף בפקודה
+   * בקונסולה. אלה הדברים שנבדקים אחר כך כל שנייה.
+   * @returns {Array<{label: string, owner: Record<string, unknown>, key: string}>}
    */
-  function devtoolsOpen() {
-    const widthGap = Math.abs(window.outerWidth - window.innerWidth);
-    const heightGap = Math.abs(window.outerHeight - window.innerHeight);
-    return widthGap > DEVTOOLS_WIDTH || heightGap > DEVTOOLS_HEIGHT;
+  function entryPoints() {
+    /** @type {Array<{label: string, owner: Record<string, unknown>, key: string}>} */
+    const points = [
+      { label: "scores-hook", owner: window, key: "OnlineScores" },
+      { label: "engine-hook", owner: window, key: "MazeGame" },
+      { label: "guard-hook", owner: window, key: "GameGuard" }
+    ];
+    addMembers(points, window.OnlineScores, "scores-hook");
+    addMembers(points, window.MazeGame, "engine-hook");
+    addMembers(points, window.GameGuard, "guard-hook");
+    return points;
   }
 
   /**
-   * קיצורי המקלדת שפותחים את כלי הפיתוח.
-   * @param {KeyboardEvent} event
+   * מוסיף לרשימת נקודות הכניסה את הפונקציות של אובייקט אחד. רק פונקציות
+   * נבדקות, כי נתונים שהמשחק עצמו משנה אינם רמאות.
+   * @param {Array<{label: string, owner: Record<string, unknown>, key: string}>} points
+   * @param {unknown} source
+   * @param {string} label
    */
-  function watchShortcuts(event) {
-    const key = String(event.key || "");
-    const f12 = key === "F12";
-    const combo = event.ctrlKey && event.shiftKey && /^(i|j|c)$/i.test(key);
-    if (f12 || combo) reportCheat("devtools");
+  function addMembers(points, source, label) {
+    if (!source || typeof source !== "object") return;
+    const record = /** @type {Record<string, unknown>} */ (source);
+    Object.keys(record).forEach(function (key) {
+      if (typeof record[key] !== "function") return;
+      points.push({ label: label, owner: record, key: key });
+    });
   }
 
   /**
-   * בודק אם מישהו החליף את פונקציות השיאים או את אובייקט המשחק מהקונסולה.
-   * @param {{scores: unknown, submit: unknown, maze: unknown}} originals
+   * מצלם את הערכים המקוריים של נקודות הכניסה, כדי להשוות אליהם בהמשך.
+   * @param {Array<{label: string, owner: Record<string, unknown>, key: string}>} points
+   * @returns {unknown[]}
    */
-  function watchTamper(originals) {
+  function snapshotOf(points) {
+    return points.map(point => point.owner[point.key]);
+  }
+
+  /**
+   * בודק שוב ושוב שאיש לא החליף אובייקט או פונקציה של המשחק. זו הראיה
+   * היחידה לרמאות: פקודה בקונסולה שנוגעת במשחק. כלי פיתוח פתוח, זום או
+   * שינוי גודל חלון לא נחשבים.
+   * @param {Array<{label: string, owner: Record<string, unknown>, key: string}>} points
+   * @param {unknown[]} originals
+   */
+  function watchTamper(points, originals) {
     window.setInterval(function () {
-      if (originals.scores && window.OnlineScores !== originals.scores) reportCheat("scores-hook");
-      if (originals.submit && window.OnlineScores && window.OnlineScores.submit !== originals.submit) reportCheat("scores-hook");
-      if (originals.maze && window.MazeGame !== originals.maze) reportCheat("engine-hook");
-      // רק כשהפער נשאר לאורך כמה בדיקות: שינוי גודל חלון לא נחשב לרמאות
-      devtoolsStreak = devtoolsOpen() ? devtoolsStreak + 1 : 0;
-      if (devtoolsStreak >= 3) reportCheat("devtools");
-    }, 2000);
+      points.forEach(function (point, index) {
+        if (point.owner[point.key] !== originals[index]) reportCheat(point.label);
+      });
+    }, TAMPER_INTERVAL);
   }
 
   /**
@@ -249,28 +284,21 @@
         if (!data || !data.ok) return;
         if (data.redirect === false) redirectEnabled = false;
         if (data.cheater === true) markCheater();
+        if (data.cheater === false && cheaterFlagged) clearFlag();
       })
       .catch(error => reportFailure("settings", error));
   }
 
   /**
-   * מתחיל לעקוב אחרי רמאות אחרי שכל סקריפטי הדף נטענו. הבדיקה מתחילה באיחור
-   * קצר, כדי שפריסת החלון בטעינה לא תיראה כמו כלי פיתוח פתוח.
+   * מתחיל לעקוב אחרי רמאות אחרי שכל סקריפטי הדף נטענו — אז כל נקודות
+   * הכניסה של המשחק כבר קיימות וניתן לצלם אותן.
    */
   function startWatching() {
-    /** @type {{scores: unknown, submit: unknown, maze: unknown}} */
-    const originals = {
-      scores: window.OnlineScores || null,
-      submit: window.OnlineScores ? window.OnlineScores.submit : null,
-      maze: window.MazeGame || null
-    };
-    window.setTimeout(function () {
-      watchTamper(originals);
-    }, 5000);
+    const points = entryPoints();
+    watchTamper(points, snapshotOf(points));
   }
 
   cheaterFlagged = readFlagged();
-  document.addEventListener("keydown", watchShortcuts, true);
   document.addEventListener("pointerdown", countClick, true);
   window.addEventListener("load", startWatching);
   loadSettings();
