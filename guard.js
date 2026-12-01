@@ -10,6 +10,9 @@
  * הדיווח נשלח עם מזהה השחקן והשם השמור; השרת מוסיף את כתובת ה־IP שלו, כי
  * מהדפדפן אי אפשר לדעת אותה. אין כאן חוקי משחק ואין ציור — רק קלט ומודל.
  *
+ * סימון רמאי שנוצר בבדיקות שהוסרו (פתיחת כלי פיתוח / גודל חלון) נמחק פעם
+ * אחת בטעינה, כדי שמי שסומן בטעות לא יופנה לאליאקספרס יותר.
+ *
  * חוזה חיצוני: window.GameGuard = {game, report, isCheater, setPanelOpen,
  * setRedirectEnabled, isRedirectEnabled}.
  */
@@ -21,6 +24,8 @@
   const CLICKS_KEY = "guard:clicks";
   const FLAG_KEY = "guard:flagged";
   const LOCAL_KEY = "guard:cheats";
+  const VERSION_KEY = "guard:version";
+  const FLAG_VERSION = "2";
   const MAX_LOCAL = 20;
   const REDIRECT_EVERY = 3;
   const GAME_NAMES = ["maze", "snake", "tetris", "doodle", "runner"];
@@ -125,6 +130,22 @@
       localStorage.removeItem(CLICKS_KEY);
     } catch (error) {
       reportFailure("clearFlag", error);
+    }
+  }
+
+  /**
+   * מוחק פעם אחת סימון רמאי שנוצר בבדיקות שהוסרו (פתיחת כלי פיתוח / גודל
+   * חלון). סימון כזה הוא הסיבה היחידה שבגללה מי שלא רימה הופנה לאליאקספרס;
+   * רמאי אמיתי מסומן מחדש מיד עם הדיווח הבא או עם תשובת השרת.
+   */
+  function migrateFlag() {
+    try {
+      if (localStorage.getItem(VERSION_KEY) === FLAG_VERSION) return;
+      localStorage.removeItem(FLAG_KEY);
+      localStorage.removeItem(CLICKS_KEY);
+      localStorage.setItem(VERSION_KEY, FLAG_VERSION);
+    } catch (error) {
+      reportFailure("migrateFlag", error);
     }
   }
 
@@ -298,6 +319,7 @@
     watchTamper(points, snapshotOf(points));
   }
 
+  migrateFlag();
   cheaterFlagged = readFlagged();
   document.addEventListener("pointerdown", countClick, true);
   window.addEventListener("load", startWatching);

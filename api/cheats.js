@@ -22,6 +22,10 @@
  *   POST /api/cheats {action:"redirect", enabled, token}
  *   GET  /api/cheats?settings=1                     → {ok, redirect, cheater}
  *   GET  /api/cheats?token=...                      → {ok, redirect, cheaters:[...]}
+ *
+ * רשומה שסיבתה "devtools" נוצרה בבדיקה שהוסרה (פתיחת כלי פיתוח או שינוי גודל
+ * חלון), ולכן היא דיווח שווא: כשהיא מתגלה במהלך ?settings=1 היא נמחקת
+ * והדפדפן ההוא מקבל cheater:false, כדי שלא יופנה לאליאקספרס.
  */
 
 const GAMES = ["snake", "tetris", "doodle", "runner", "maze"];
@@ -32,6 +36,7 @@ const MAX_NAME = 14;
 const MAX_REASONS = 500; // תקרת קריאה של הרשימה, לא של האחסון
 const CHEAT_TTL = 60 * 60 * 24 * 180;
 const SCAN_PAGES = 20;
+const STALE_REASON = "devtools";
 
 /**
  * @typedef {{url: string, token: string}} RedisConfig
@@ -221,14 +226,31 @@ function toEntry(ip, flat) {
 }
 
 /**
- * האם כתובת ה־IP של הפונה רשומה כרמאי (הסט שדיווח כותב).
+ * האם הרשומה נוצרה בבדיקה שהוסרה ולכן אינה ראיה לרמאות.
+ * @param {CheatEntry|null} entry
+ * @returns {boolean}
+ */
+function isStaleEntry(entry) {
+  return entry !== null && entry.reason === STALE_REASON;
+}
+
+/**
+ * האם כתובת ה־IP של הפונה רשומה כרמאי. רשומה שנוצרה בבדיקה שהוסרה נמחקת
+ * כאן, כדי שמי שסומן בטעות לא יופנה לאליאקספרס.
  * @param {RedisConfig} config
  * @param {any} req
  * @returns {Promise<boolean>}
  */
 async function isCheaterIp(config, req) {
-  const results = await redis(config, [["SISMEMBER", "cheaters", ipOf(req)]]);
-  return Number(results[0]) === 1;
+  const ip = ipOf(req);
+  const results = await redis(config, [
+    ["SISMEMBER", "cheaters", ip],
+    ["HGETALL", "cheat:" + ip]
+  ]);
+  if (Number(results[0]) !== 1) return false;
+  if (!isStaleEntry(toEntry(ip, results[1]))) return true;
+  await forgetCheater(config, ip);
+  return false;
 }
 
 /**
