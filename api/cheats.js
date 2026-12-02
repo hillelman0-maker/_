@@ -28,7 +28,9 @@
  * סיסמת ברירת מחדל בקוד: סיסמה שמפורסמת יחד עם הקוד היא סיסמה ציבורית, וכל
  * מי שקרא אותה יכול היה להיכנס ולקרוא את רשימת כתובות ה־IP. בלי המשתנה הזה
  * כל פעולות הניהול מושבתות (503 `disabled`) והדיווח על רמאים ממשיך לעבוד.
- * ניסיונות כניסה כושלים נספרים לפי IP ונחסמים אחרי LOGIN_LIMIT לשעה.
+ * ניסיונות כניסה כושלים נספרים לפי IP ונחסמים אחרי LOGIN_LIMIT לשעה, ודיווחים
+ * נספרים לפי IP ונחתכים אחרי REPORT_LIMIT לרבע שעה — כדי שדפדפן אחד לא ימלא
+ * את האחסון בדיווחים.
  *
  * פרטיות הפונים: רשימת הרמאים מוחזרת למנהל עם מזהה אטום (HMAC של כתובת ה־IP
  * עם סוד השרת) ולא עם הכתובת עצמה, ופעולת ההסרה מקבלת את המזהה בלבד. כך
@@ -58,6 +60,10 @@ const ADMIN_PASSWORD = process.env && process.env.ADMIN_PASSWORD
   : "";
 const LOGIN_LIMIT = 10;
 const LOGIN_TTL = 60 * 60;
+// תקרת דיווחים לכל IP — הדיווח פתוח לכולם, ובלי תקופה אפשר למלא את האחסון
+// בדיווחים חוזרים של אותו דפדפן (כל דיווח הוא HINCRBY + HSETNX + SADD).
+const REPORT_LIMIT = 30;
+const REPORT_TTL = 60 * 15;
 const MAX_IP = 64;
 const MAX_TEXT = 32;
 const MAX_NAME = 14;
@@ -231,7 +237,8 @@ function cleanReason(value) {
 
 /**
  * האם הבקשה מגיעה מהאתר עצמו. Origin (או Referer כשאין Origin) חייב להתאים
- * ל־Host של הבקשה; בקשה בלי כותרת כזו (curl/Postman/סקריפט) נדחית.
+ * ל־Host של הבקשה. זו הגנת CSRF — דף באתר אחר לא יכול לשלוח את הבקשה — ולא
+ * הגנה מפני סקריפט, שיכול לשים את הכותרות בעצמו; שם ההגנה היא סיסמת המנהל.
  * @param {any} req
  * @returns {boolean}
  */
@@ -318,6 +325,17 @@ async function handleLogin(config, req, res, source) {
 }
 
 /**
+ * האם כתובת ה־IP שלחה יותר דיווחים מהמותר בחלון הזמן הקרוב.
+ * @param {RedisConfig} config
+ * @param {string} ip
+ * @returns {Promise<boolean>}
+ */
+async function tooManyReports(config, ip) {
+  const results = await redis(config, [["GET", "rep:" + ip]]);
+  return Number(results[0] || 0) >= REPORT_LIMIT;
+}
+
+/**
  * רושם דיווח רמאות אחד על כתובת ה־IP של הפונה.
  * @param {RedisConfig} config
  * @param {any} req
@@ -327,11 +345,14 @@ async function handleLogin(config, req, res, source) {
 async function reportCheat(config, req, source) {
   const ip = ipOf(req);
   if (!isUsableIp(ip)) return;
+  if (await tooManyReports(config, ip)) return;
   const key = "cheat:" + ip;
   const now = new Date().toISOString();
   // HSETNX ולא HSET: הדיווח הראשון של אותה כתובת הוא הקובע, ולכן רמאי לא
   // יכול לשכתב את הסיבה (או את השם) של עצמו בדיווח הבא.
   await redis(config, [
+    ["INCR", "rep:" + ip],
+    ["EXPIRE", "rep:" + ip, String(REPORT_TTL)],
     ["HINCRBY", key, "count", "1"],
     ["HSETNX", key, "game", cleanGame(source.game)],
     ["HSETNX", key, "reason", cleanReason(source.reason)],

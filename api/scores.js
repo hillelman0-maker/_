@@ -33,7 +33,22 @@
  *     שחלף.
  *   - הבקשה חייבת לבוא מאותו Host של האתר (Origin/Referer), עם
  *     Content-Type: application/json — דפדפן באתר אחר לא יכול לכתוב.
+ *   - כל ניסיון כתיבה שנפסל (טוקן פסול, כותרת חיצונית, גוף לא־JSON, ניקוד או
+ *     זמן שנדחו) נספר לפי IP ולפי סיבה. אחרי מספר ניסיונות חוזר
+ *     (REJECT_LIMITS) הכתובת נרשמת אוטומטית כרמאית — בלי שום דיווח מהדפדפן.
+ *     זה מה שהופך את הזיהוי מהרתעה מרצון לאכיפה של השרת: מי שמנקה
+ *     localStorage, לא טוען את guard.js או מריץ סקריפט לא יכול למחוק רשומה
+ *     שנכתבה מניסיונותיו שלו. הרשומה מופיעה בחלונית הניהול (api/cheats.js)
+ *     עם סיבה "api-<סוג>", ואפשר להסיר אותה משם.
  *   - תקרת ניקוד לכל משחק, מכסת כתיבות לכל IP ותקרת שם.
+ *   - הלוח (`board`) חייב להיות לוח אמיתי של המשחק, אחרת הכתיבה נדחית (400
+ *     `board`): בסנייק "160" בלבד — הרי הניקוד נספר רק במהירות הרגילה —
+ *     ובמבוך "default" או "sr25"/"sr50". בלי הבדיקה הזו אפשר ליצור מפתח Redis
+ *     חדש (`all:<game>:<מפתח>`) לכל בקשה ולמלא את האחסון, ולכתוב ניקוד ללוח
+ *     שלא קיים במשחק.
+ *   - ניקוד שאינו אפשרי בחוקי המשחק נדחה (400 `score`): בסנייק כל שטר שווה
+ *     10/20/50/100/200 ושטר זהב הוא כפולה של 150, ולכן ניקוד לגיטימי תמיד
+ *     מתחלק ב־10. מספר שהומצא בקונסולה כמעט תמיד לא יתחלק ב־10.
  *
  * חלוקת האחריות בקובץ:
  *   חיטוי קלט  → cleanName / cleanBucket / cleanPlayer / cleanScore
@@ -66,9 +81,19 @@ const WRITE_LIMIT = 40;
 const WRITE_TTL = 60 * 5;
 const SESSION_TTL = 60 * 60 * 6;
 const MIN_PLAYTIME = 3000;
+const MAZE_SPEEDRUN_LIMITS = [25, 50];
 const MAZE_INVERT = 10000000;
 const MAZE_MIN_MS = 60000;
 const MAX_STAGE = 50;
+const CHEAT_TTL = 60 * 60 * 24 * 180;
+/**
+ * כמה ניסיונות כתיבה פסולים מאותו IP נדרשים כדי לסמן אותו כרמאי אוטומטית.
+ * ניסיון עם טוקן פסול, מכותרת חיצונית או מגוף לא־JSON לא אמור לקרות לגולש
+ * אמיתי בכלל, ולכן הסף נמוך; ניקוד או זמן שנדחו יכולים לקרות לשחקן טוב מאוד,
+ * ולכן הסף שלהם גבוה יותר — וזה ההבדל בין "רמאי" ל"משחק מהיר".
+ */
+const REJECT_LIMITS = { session: 3, origin: 3, type: 3, board: 3, score: 6, time: 6 };
+const REJECT_TTL = 60 * 60 * 24;
 /**
  * קצב הזמן המינימלי לכל נקודה (msPerPoint), וכמה נקודות מותר לצבור מיד
  * בהתחלה בלי "לשלם" עליהן בזמן (burst). הבדיקה היא:
@@ -203,6 +228,61 @@ async function tooManyWrites(config, req) {
 }
 
 /**
+ * רושם ניסיון כתיבה שנפסל, ומסמן את הכתובת כרמאית כשהיא חוזרת על עצמה.
+ * הרשומה נכתבת לאותם מפתחות של api/cheats.js (cheaters + cheat:<ip>), ולכן
+ * היא מופיעה בחלונית הניהול בלי שום דיווח מהדפדפן. כשאין IP אמיתי אין מה
+ * לרשום. שגיאת Redis לא מפילה את דחיית הבקשה — היא נרשמת ללוג.
+ * @param {RedisConfig} config
+ * @param {any} req
+ * @param {string} game
+ * @param {string} reason
+ * @returns {Promise<void>}
+ */
+async function noteRejection(config, req, game, reason) {
+  const ip = ipOf(req);
+  if (!ip || ip === "unknown") return;
+  try {
+    const counter = "reject:" + ip + ":" + reason;
+    const results = await redis(config, [
+      ["INCR", counter],
+      ["EXPIRE", counter, String(REJECT_TTL)]
+    ]);
+    const hits = Number(results[0] || 0);
+    if (hits !== (REJECT_LIMITS[reason] || 5)) return;
+    const now = new Date().toISOString();
+    const key = "cheat:" + ip;
+    await redis(config, [
+      ["SADD", "cheaters", ip],
+      ["HINCRBY", key, "count", "1"],
+      ["HSETNX", key, "reason", "api-" + reason],
+      ["HSETNX", key, "game", game],
+      ["HSETNX", key, "first", now],
+      ["HSET", key, "last", now],
+      ["EXPIRE", key, String(CHEAT_TTL)]
+    ]);
+    // בלי כתובת IP בלוג — הסימון עצמו מספיק כדי לדעת שקרה.
+    console.warn("[api/scores] automatic cheat flag: " + reason + " x" + hits);
+  } catch (error) {
+    logFailure("noteRejection", error);
+  }
+}
+
+/**
+ * דוחה כתיבת ניקוד, ורושם את הניסיון לפני התשובה.
+ * @param {RedisConfig} config
+ * @param {any} req
+ * @param {string} game
+ * @param {any} res
+ * @param {number} status
+ * @param {string} reason
+ * @returns {Promise<void>}
+ */
+async function rejectWrite(config, req, game, res, status, reason) {
+  await noteRejection(config, req, game, reason);
+  return send(res, status, { ok: false, error: reason });
+}
+
+/**
  * האם הפונה רשום כרמאי — api/cheats.js כותב את הסט הזה לפי IP.
  * @param {RedisConfig} config
  * @param {any} req
@@ -211,6 +291,39 @@ async function tooManyWrites(config, req) {
 async function isCheater(config, req) {
   const results = await redis(config, [["SISMEMBER", "cheaters", ipOf(req)]]);
   return Number(results[0]) === 1;
+}
+
+/**
+ * האם הלוח הזה הוא לוח אמיתי של המשחק. הלקוח לא קובע אילו לוחות קיימים:
+ * בסנייק ניקוד נספר רק במהירות הרגילה (160), בשאר המשחקים הלוח הוא "default",
+ * ובמבוך יש גם "sr<מספר שלבים>" לפי הרשימה שבמשחק. לוח לא מוכר לא נכתב לשום
+ * מקום, אחרת כל בקשה הייתה יוצרת מפתח חדש ב־Redis.
+ * @param {string} game
+ * @param {string} board
+ * @returns {boolean}
+ */
+function isKnownBoard(game, board) {
+  if (game === "maze") {
+    if (board === "default") return true;
+    const match = /^sr(\d{1,3})$/.exec(board);
+    return match !== null && MAZE_SPEEDRUN_LIMITS.indexOf(Number(match[1])) >= 0;
+  }
+  if (game === "snake") return board === "160";
+  return board === "default";
+}
+
+/**
+ * האם הניקוד אפשרי בכלל לפי חוקי המשחק. בסנייק כל שטר שווה 10/20/50/100/200
+ * ושטר זהב הוא כפולה של 150 לפחות (200 × 18 ואז ירידה של שישית בכל שנייה),
+ * ולכן כל ניקוד לגיטימי מתחלק ב־10; ניקוד שאינו מתחלק ב־10 הומצא בקונסולה.
+ * בשאר המשחקים הניקוד יכול להיות כל מספר שלם.
+ * @param {string} game
+ * @param {number} score
+ * @returns {boolean}
+ */
+function fitsGameShape(game, score) {
+  if (game === "snake") return score % 10 === 0;
+  return true;
 }
 
 /**
@@ -314,7 +427,9 @@ function checkPlayTime(game, board, score, elapsed) {
 
 /**
  * האם הבקשה מגיעה מהאתר עצמו. Origin (או Referer כשאין Origin) חייב להתאים
- * ל־Host של הבקשה; בקשה בלי כותרת כזו (curl/Postman/סקריפט) נדחית.
+ * ל־Host של הבקשה. זו הגנת CSRF — דפדפן באתר אחר לא יכול לשלוח את הכתיבה —
+ * ולא הגנה מפני סקריפט: כל סקריפט יכול לשים Origin, Host ו־Content-Type
+ * בעצמו. מה שמונע ממנו לכתוב ניקוד הוא הטוקן החתום ובדיקת הזמן.
  * @param {any} req
  * @returns {boolean}
  */
@@ -603,13 +718,21 @@ async function readScores(config, request, res) {
  * @param {any} res
  */
 async function writeScore(config, request, req, res) {
-  if (!request.player) return send(res, 400, { ok: false, error: "player" });
-  const score = cleanScore(request.source.score, request.game);
-  if (!score) return send(res, 400, { ok: false, error: "score" });
-  const elapsed = readToken(request.source.token, request.game, request.player);
-  if (elapsed < 0) return send(res, 403, { ok: false, error: "session" });
-  if (!checkPlayTime(request.game, request.board, score, elapsed)) {
-    return send(res, 400, { ok: false, error: "time" });
+  const game = request.game;
+  if (!request.player) return await rejectWrite(config, req, game, res, 400, "player");
+  const score = cleanScore(request.source.score, game);
+  if (!score || !fitsGameShape(game, score)) {
+    return await rejectWrite(config, req, game, res, 400, "score");
+  }
+  // שם בטבלה נכתב רק על לוח אמיתי. שיא אישי (בלי שם) יכול להישמר גם על
+  // "לוח" אישי, כמו זה של הראנר, שאינו מופיע בשום טבלה ציבורית.
+  if (cleanName(request.source.name) && !isKnownBoard(game, request.board)) {
+    return await rejectWrite(config, req, game, res, 400, "board");
+  }
+  const elapsed = readToken(request.source.token, game, request.player);
+  if (elapsed < 0) return await rejectWrite(config, req, game, res, 403, "session");
+  if (!checkPlayTime(game, request.board, score, elapsed)) {
+    return await rejectWrite(config, req, game, res, 400, "time");
   }
   if (await tooManyWrites(config, req)) return send(res, 429, { ok: false, error: "rate" });
 
@@ -695,8 +818,8 @@ module.exports = async function handler(req, res) {
     if (!request.board) return send(res, 400, { ok: false, error: "board" });
 
     if (method === "POST") {
-      if (!isJsonRequest(req)) return send(res, 415, { ok: false, error: "type" });
-      if (!isTrustedRequest(req)) return send(res, 403, { ok: false, error: "origin" });
+      if (!isJsonRequest(req)) return await rejectWrite(config, req, request.game, res, 415, "type");
+      if (!isTrustedRequest(req)) return await rejectWrite(config, req, request.game, res, 403, "origin");
       return await writeScore(config, request, req, res);
     }
     return await readScores(config, request, res);
