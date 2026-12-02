@@ -101,6 +101,8 @@
   const keys = { left: false, right: false };
   let jumpBuffer = 0;
   let jumpHeld = false;   // המקש עוד לחוץ ⇒ הקפיצה גבוהה
+  let keyJump = false;    // מקש הקפיצה במקלדת
+  let padJump = false;    // כפתור הקפיצה במסך (לפחות מצביע אחד לוחץ)
   let jumpFlip = false;   // שלב שמהפך מקשים בכל קפיצה
   let blinkShow = 0;      // פריימים שבהם פלטפורמות הזיכרון נראות
 
@@ -109,6 +111,12 @@
   let shake = { power: 0, frames: 0 };
   let wasOnGround = true;
   let landFrames = 0;
+
+  // מקלדת וכפתורי המסך מחזיקים את הקפיצה בנפרד; jumpHeld הוא האיחוד שלהם,
+  // כדי ששחרור של מקור אחד לא יחתוך קפיצה שהמקור השני עדיין מחזיק.
+  function syncJump() {
+    jumpHeld = keyJump || padJump;
+  }
 
   function clamp(value, min, max) {
     return value < min ? min : value > max ? max : value;
@@ -858,6 +866,14 @@
       player.jumping = false;
     }
 
+    // קפיצה רצופה: כל עוד מקש הקפיצה לחוץ, גם נחיתה בלי אירוע מקלדת נוסף
+    // מקפיצה שוב. בלי זה הקפיצה הרצופה הייתה תלויה בחזרות המקלדת של מערכת
+    // ההפעלה — שנעצרות ברגע שלוחצים מקש כיוון נוסף (וינדוס חוזר רק על המקש
+    // האחרון), ובמסך המגע בכלל לא מגיעות.
+    if (jumpHeld && player.onGround && gdir > 0) {
+      jumpBuffer = Math.max(jumpBuffer, 1);
+    }
+
     // קפיצים
     let touchedSpring = -1;
     for (let i = 0; i < level.springs.length; i++) {
@@ -1506,7 +1522,8 @@
     if (right) keys.right = true;
     if (jump) {
       jumpBuffer = BUFFER;
-      jumpHeld = true;
+      keyJump = true;
+      syncJump();
     }
   }
 
@@ -1514,10 +1531,26 @@
     if (isKey(event, "arrowleft", "ArrowLeft") || isKey(event, "a", "KeyA")) keys.left = false;
     if (isKey(event, "arrowright", "ArrowRight") || isKey(event, "d", "KeyD")) keys.right = false;
     if (isKey(event, "arrowup", "ArrowUp") || isKey(event, " ", "Space") ||
-      isKey(event, "spacebar", "Space") || isKey(event, "w", "KeyW")) jumpHeld = false;
+      isKey(event, "spacebar", "Space") || isKey(event, "w", "KeyW")) {
+      keyJump = false;
+      syncJump();
+    }
+  }
+
+  /**
+   * האם המקלדת נמצאת בשדה טקסט (למשל שם לשיא). מקשי המשחק לא נחטפים שם,
+   * אחרת אי אפשר להקליד R או להזיז את הסמן עם החצים בטופס הפתוח.
+   * @param {KeyboardEvent} event
+   * @returns {boolean}
+   */
+  function isTyping(event) {
+    const el = event.target;
+    if (!el || !el.tagName) return false;
+    return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable === true;
   }
 
   document.addEventListener("keydown", event => {
+    if (isTyping(event)) return;
     if (isKey(event, "r", "KeyR")) {
       loadLevel(levelIndex);
       return;
@@ -1530,26 +1563,57 @@
   });
   document.addEventListener("keyup", release);
 
+  // כפתורי המסך: כל מצביע נרשם בנפרד והשחרור מזוהה לפי pointerId. כך אצבע
+  // שמחליקה מהכפתור או עכבר שמשחרר מחוץ לו לא משאירים מקש "תקוע", אך גם
+  // לא חותכים קפיצה ארוכה ברגע שמזיזים את האצבע לעבר כפתור כיוון.
+  const padPointers = new Map();
+
+  function syncPadJump() {
+    padJump = false;
+    for (const act of padPointers.values()) {
+      if (act === "jump") { padJump = true; break; }
+    }
+    syncJump();
+  }
+
+  function applyPad(act, down) {
+    if (act === "left") keys.left = down;
+    if (act === "right") keys.right = down;
+    if (act !== "jump") return;
+    syncPadJump();
+    if (down) jumpBuffer = BUFFER;
+  }
+
   document.querySelectorAll(".pad button").forEach(btn => {
-    const act = btn.dataset.act;
-    const down = () => {
-      if (act === "left") keys.left = true;
-      if (act === "right") keys.right = true;
-      if (act === "jump") {
-        jumpBuffer = BUFFER;
-        jumpHeld = true;
-      }
-    };
-    const up = () => {
-      if (act === "left") keys.left = false;
-      if (act === "right") keys.right = false;
-      if (act === "jump") jumpHeld = false;
-    };
-    btn.addEventListener("pointerdown", event => { event.preventDefault(); down(); });
-    btn.addEventListener("pointerup", up);
-    btn.addEventListener("pointerleave", up);
-    btn.addEventListener("pointercancel", up);
+    btn.addEventListener("pointerdown", event => {
+      event.preventDefault();
+      padPointers.set(event.pointerId, btn.dataset.act);
+      applyPad(btn.dataset.act, true);
+    });
   });
+
+  function releasePad(event) {
+    const act = padPointers.get(event.pointerId);
+    if (!act) return;
+    padPointers.delete(event.pointerId);
+    applyPad(act, false);
+  }
+
+  document.addEventListener("pointerup", releasePad);
+  document.addEventListener("pointercancel", releasePad);
+
+  // מעבר חלון/טאב באמצע לחיצה משאיר מקשים לחוצים בלי keyup או pointerup
+  function releaseAllInput() {
+    padPointers.clear();
+    keys.left = false;
+    keys.right = false;
+    keyJump = false;
+    padJump = false;
+    jumpBuffer = 0;
+    syncJump();
+  }
+
+  window.addEventListener("blur", releaseAllInput);
 
   face.addEventListener("load", () => { if (level) draw(); });
 

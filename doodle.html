@@ -536,7 +536,7 @@
   </div>
   <script src="scores.js"></script>
   <script src="guard.js"></script>
-  <script src="admin.js"></script>
+  <script src="admin.js?v=2"></script>
   <script>
    (function () {
     /*
@@ -1260,6 +1260,12 @@
     document.addEventListener("keyup", event => {
       if (event.target === recordName) return;
       setKey(event, false);
+    });
+    // מעבר חלון/טאב בלי keyup משאיר את הכיוון לחוץ והאיש ממשיך לזוז לבד
+    window.addEventListener("blur", () => {
+      keyLeft = false;
+      keyRight = false;
+      pointerDir = 0;
     });
 
     canvas.addEventListener("pointerdown", event => {

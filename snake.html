@@ -571,7 +571,7 @@
   </div>
   <script src="scores.js"></script>
   <script src="guard.js"></script>
-  <script src="admin.js"></script>
+  <script src="admin.js?v=2"></script>
   <script>
    (function () {
     /* סנייק - נחש על לוח 10x10. reset, spawnFood, setDir, update, draw, loop, begin. */
@@ -1261,6 +1261,10 @@
     };
 
     document.addEventListener("keydown", event => {
+      // בטופס שם פתוח המקלדת שייכת לשדה, לא לנחש
+      const target = event.target;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" ||
+        target.isContentEditable === true)) return;
       const name = String(event.key || "").toLowerCase();
       const code = String(event.code || "").toLowerCase();
       const next = DIRECTION_BY_NAME[name] || DIRECTION_BY_NAME[code];

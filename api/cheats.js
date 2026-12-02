@@ -17,17 +17,22 @@
  * API:
  *   POST /api/cheats {action:"report", game, reason, name?, player?}
  *   POST /api/cheats {action:"login", password}                   → {ok}
- *   POST /api/cheats {action:"list", password}                    → {ok, redirect, cheaters:[...]}
+ *   POST /api/cheats {action:"list", password}                    → {ok, redirect, cheaters:[{id,...}]}
  *   POST /api/cheats {action:"delete-name", name, player?, password}
- *   POST /api/cheats {action:"forget-cheater", ip, password}
+ *   POST /api/cheats {action:"forget-cheater", id, password}
  *   POST /api/cheats {action:"clear-scores", game, password}
  *   POST /api/cheats {action:"redirect", enabled, password}
  *   GET  /api/cheats?settings=1                     → {ok, redirect, cheater}
  *
- * הסיסמה של המנהל נבדקת רק כאן, בצד השרת (ADMIN_PASSWORD במשתני הסביבה, או
- * ברירת המחדל שבקובץ). היא לא נשלחת לדפדפן, ולכן מי שקורא את הקוד בדפדפן לא
- * יכול להסיר את עצמו מרשימת הרמאים ולא לקרוא את כתובות ה־IP של אחרים.
+ * הסיסמה של המנהל נבדקת רק כאן, בצד השרת (ADMIN_PASSWORD במשתני הסביבה). אין
+ * סיסמת ברירת מחדל בקוד: סיסמה שמפורסמת יחד עם הקוד היא סיסמה ציבורית, וכל
+ * מי שקרא אותה יכול היה להיכנס ולקרוא את רשימת כתובות ה־IP. בלי המשתנה הזה
+ * כל פעולות הניהול מושבתות (503 `disabled`) והדיווח על רמאים ממשיך לעבוד.
  * ניסיונות כניסה כושלים נספרים לפי IP ונחסמים אחרי LOGIN_LIMIT לשעה.
+ *
+ * פרטיות הפונים: רשימת הרמאים מוחזרת למנהל עם מזהה אטום (HMAC של כתובת ה־IP
+ * עם סוד השרת) ולא עם הכתובת עצמה, ופעולת ההסרה מקבלת את המזהה בלבד. כך
+ * כתובות של גולשים לא מופיעות בתשובת ה־API, בכלי הפיתוח או בלוג.
  *
  * רשומה שסיבתה "devtools" נוצרה בבדיקה שהוסרה (פתיחת כלי פיתוח או שינוי גודל
  * חלון), ולכן היא דיווח שווא: כשהיא מתגלה במהלך ?settings=1 היא נמחקת
@@ -47,9 +52,10 @@
 
 const GAMES = ["snake", "tetris", "doodle", "runner", "maze"];
 const REPORT_REASONS = ["scores-hook", "engine-hook", "guard-hook", "other"];
+// אין סיסמת ברירת מחדל — בלעדיה הניהול כבוי, כדי שסיסמה לא תיחשף עם הקוד.
 const ADMIN_PASSWORD = process.env && process.env.ADMIN_PASSWORD
   ? String(process.env.ADMIN_PASSWORD)
-  : "vkkprhsni";
+  : "";
 const LOGIN_LIMIT = 10;
 const LOGIN_TTL = 60 * 60;
 const MAX_IP = 64;
@@ -65,6 +71,7 @@ const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/;
  * @typedef {{url: string, token: string}} RedisConfig
  * @typedef {Array<string|number>} RedisCommand
  * @typedef {{ip: string, count: number, first: string, last: string, game: string, reason: string, player: string, name: string}} CheatEntry
+ * @typedef {{id: string, count: number, first: string, last: string, game: string, reason: string, player: string, name: string}} PublicCheatEntry
  */
 
 /**
@@ -259,6 +266,7 @@ function isJsonRequest(req) {
  * @returns {boolean}
  */
 function isAdmin(source) {
+  if (!ADMIN_PASSWORD) return false;
   const password = typeof source.password === "string" ? source.password : "";
   return password.length > 0 && password === ADMIN_PASSWORD;
 }
@@ -296,6 +304,7 @@ async function recordFailedLogin(config, ip) {
  * @returns {Promise<void>}
  */
 async function handleLogin(config, req, res, source) {
+  if (!ADMIN_PASSWORD) return send(res, 503, { ok: false, error: "disabled" });
   const ip = ipOf(req);
   if (await tooManyAttempts(config, ip)) {
     return send(res, 429, { ok: false, error: "attempts" });
@@ -361,6 +370,57 @@ function toEntry(ip, flat) {
  */
 function isStaleEntry(entry) {
   return entry !== null && entry.reason === STALE_REASON;
+}
+
+/**
+ * מזהה אטום לרשומת רמאי: HMAC של כתובת ה־IP עם סוד השרת. המנהל מקבל מזהה
+ * בלבד, ולכן כתובות של גולשים לא נחשפות בתשובת ה־API, בכלי הפיתוח או בלוג.
+ * @param {string} ip
+ * @returns {string} מזהה באורך 16 תווי hex, או מחרוזת ריקה כשאין IP
+ */
+function cheatId(ip) {
+  if (!ip) return "";
+  return require("node:crypto")
+    .createHmac("sha256", "cheats:" + ADMIN_PASSWORD)
+    .update(String(ip))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+/**
+ * הרשומה כפי שהיא יוצאת למנהל — בלי כתובת ה־IP.
+ * @param {CheatEntry} entry
+ * @returns {PublicCheatEntry}
+ */
+function publicEntry(entry) {
+  return {
+    id: cheatId(entry.ip),
+    count: entry.count,
+    first: entry.first,
+    last: entry.last,
+    game: entry.game,
+    reason: entry.reason,
+    player: entry.player,
+    name: entry.name
+  };
+}
+
+/**
+ * מתרגם מזהה אטום בחזרה לכתובת ה־IP, כדי שאפשר יהיה להסיר רמאי בלי לחשוף
+ * את הכתובת לדפדפן. המזהה מושווה מול הכתובות הרשומות, לא מפוענח חזרה.
+ * @param {RedisConfig} config
+ * @param {unknown} value
+ * @returns {Promise<string>} כתובת ה־IP, או מחרוזת ריקה כשאין התאמה
+ */
+async function resolveCheatId(config, value) {
+  const id = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (!/^[0-9a-f]{16}$/.test(id)) return "";
+  const members = await redis(config, [["SMEMBERS", "cheaters"]]);
+  const ips = Array.isArray(members[0]) ? members[0].slice(0, MAX_REASONS) : [];
+  for (const ip of ips) {
+    if (cheatId(String(ip)) === id) return String(ip);
+  }
+  return "";
 }
 
 /**
@@ -532,9 +592,12 @@ async function handlePost(config, req, res, source) {
     return send(res, 200, { ok: true });
   }
   if (action === "login") return await handleLogin(config, req, res, source);
-  if (!isAdmin(source)) return send(res, 403, { ok: false, error: "auth" });
+  if (!isAdmin(source)) {
+    if (!ADMIN_PASSWORD) return send(res, 503, { ok: false, error: "disabled" });
+    return send(res, 403, { ok: false, error: "auth" });
+  }
   if (action === "list") {
-    const cheaters = await listCheaters(config);
+    const cheaters = (await listCheaters(config)).map(publicEntry);
     return send(res, 200, { ok: true, redirect: await redirectEnabled(config), cheaters: cheaters });
   }
   if (action === "delete-name") {
@@ -542,7 +605,9 @@ async function handlePost(config, req, res, source) {
     return send(res, 200, { ok: true, removed: removed });
   }
   if (action === "forget-cheater") {
-    await forgetCheater(config, source.ip);
+    const ip = await resolveCheatId(config, source.id);
+    if (!ip) return send(res, 404, { ok: false, error: "entry" });
+    await forgetCheater(config, ip);
     return send(res, 200, { ok: true });
   }
   if (action === "clear-scores") {

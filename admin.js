@@ -2,11 +2,13 @@
  * admin.js — כניסת מנהל למשחקים: קובייה קטנה בפינה, סיסמה, רשימת רמאים,
  * מחיקת שיאים והדלקה/כיבוי של ההפנייה לאליאקספרס.
  *
- * תפקיד הקובץ: ממשק בלבד. הפעולות עצמן (מחיקת שיאים, רשימת ה־IP והגדרת
+ * תפקיד הקובץ: ממשק בלבד. הפעולות עצמן (מחיקת שיאים, רשימת הרמאים והגדרת
  * ההפנייה) קורות ב־api/cheats.js, והשרת הוא שמאשר אותן לפי הסיסמה.
  *
  * הסיסמה נשלחת לשרת והוא היחיד שמכיר אותה — אין טוקן בקוד הזה, ולכן מי
- * שפותח את כלי הפיתוח לא יכול להסיר רמאי ולא לקרוא את רשימת כתובות ה־IP.
+ * שפותח את כלי הפיתוח לא יכול להסיר רמאי ולא לקרוא את רשימת הרמאים.
+ * השרת מחזיר לכל רשומה מזהה אטום בלבד ולא כתובת IP, כדי שאין בדפדפן שום
+ * מקום שבו נחשפות כתובות של גולשים אחרים.
  * הסיסמה נשמרת בזיכרון הדף בלבד, כך שכל טעינה דורשת אותה מחדש.
  *
  * תלוי ב־guard.js (window.GameGuard) — הוא זה שסופר לחיצות ומדווח רמאות.
@@ -235,6 +237,7 @@
     if (!result || !result.ok) {
       password = "";
       if (result && result.error === "attempts") showError("יותר מדי ניסיונות — נסו בעוד שעה");
+      else if (result && result.error === "disabled") showError("הניהול מושבת — חסר ADMIN_PASSWORD בשרת");
       else if (result && result.error === "auth") showError("סיסמה שגויה");
       else showError("אין חיבור לשרת");
       input.select();
@@ -283,6 +286,7 @@
       });
       if (response.status === 403) return { ok: false, error: "auth" };
       if (response.status === 429) return { ok: false, error: "attempts" };
+      if (response.status === 503) return { ok: false, error: "disabled" };
       if (!response.ok) throw new Error("http " + response.status);
       return await readJson(response);
     } catch (error) {
@@ -347,8 +351,8 @@
 
     const who = document.createElement("span");
     who.className = "guard-meta";
-    who.textContent = "IP: " + String(entry.ip || "—") + " · " + String(entry.game || "—") +
-      " · " + reasonLabel(entry.reason);
+    who.textContent = "מזהה: " + String(entry.id || entry.ip || "—") + " · " +
+      String(entry.game || "—") + " · " + reasonLabel(entry.reason);
     row.appendChild(who);
 
     const when = document.createElement("span");
@@ -444,15 +448,20 @@
    * @param {boolean} localOnly
    */
   async function forgetCheater(entry, localOnly) {
-    const ip = String(entry.ip || "");
     if (localOnly) {
-      removeLocalCheater(ip);
+      removeLocalCheater(String(entry.ip || ""));
       renderCheaters(localCheaters(), true);
       setStatus("הרישום המקומי הוסר");
       return;
     }
+    // השרת מזהה את הרשומה לפי מזהה אטום ולא לפי IP, כדי שהכתובת לא תיחשף
+    const id = String(entry.id || "");
+    if (!id) {
+      setStatus("אין מזהה לרשומה — רעננו ונסו שוב");
+      return;
+    }
     setStatus("מסיר את הרמאי מהרשימה…");
-    const result = await adminPost({ action: "forget-cheater", ip: ip });
+    const result = await adminPost({ action: "forget-cheater", id: id });
     if (!result || !result.ok) {
       setStatus("ההסרה נכשלה — אין חיבור לשרת");
       return;
