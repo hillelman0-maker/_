@@ -32,9 +32,21 @@
  * רשומה שסיבתה "devtools" נוצרה בבדיקה שהוסרה (פתיחת כלי פיתוח או שינוי גודל
  * חלון), ולכן היא דיווח שווא: כשהיא מתגלה במהלך ?settings=1 היא נמחקת
  * והדפדפן ההוא מקבל cheater:false, כדי שלא יופנה לאליאקספרס.
+ *
+ * הגנות מפני הסרה עצמית מהרשימה:
+ *   - סיבת הדיווח נכתבת פעם אחת בלבד (HSETNX) ולכן אי אפשר לשכתב אותה;
+ *   - סיבת הדיווח מוגבלת לרשימת סיבות סגורה, ולכן דפדפן לא יכול להזדהות
+ *     כ־"devtools" כדי שרשומתו תימחק אוטומטית;
+ *   - אין שדה IP בגוף הבקשה, והכתובת נלקחת מכותרות שנקבעות ב־Vercel;
+ *   - בקשה בלי IP אמיתי לא נרשמת ולא מסמנת אף אחד כרמאי.
+ *
+ * כל POST (דיווח או פעולת מנהל) חייב לבוא מהאתר עצמו (Origin/Referer מול
+ * Host) ועם Content-Type: application/json, כדי שסקריפט חיצוני לא יוכל
+ * להציף את רשימת הרמאים או לנסות סיסמאות מהשרת שלו.
  */
 
 const GAMES = ["snake", "tetris", "doodle", "runner", "maze"];
+const REPORT_REASONS = ["scores-hook", "engine-hook", "guard-hook", "other"];
 const ADMIN_PASSWORD = process.env && process.env.ADMIN_PASSWORD
   ? String(process.env.ADMIN_PASSWORD)
   : "vkkprhsni";
@@ -47,6 +59,7 @@ const MAX_REASONS = 500; // תקרת קריאה של הרשימה, לא של ה�
 const CHEAT_TTL = 60 * 60 * 24 * 180;
 const SCAN_PAGES = 20;
 const STALE_REASON = "devtools";
+const IPV4 = /^(\d{1,3}\.){3}\d{1,3}$/;
 
 /**
  * @typedef {{url: string, token: string}} RedisConfig
@@ -104,6 +117,7 @@ function send(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.end(payload === null ? "" : JSON.stringify(payload));
 }
 
@@ -137,17 +151,33 @@ function sourceOf(req) {
 }
 
 /**
- * כתובת ה־IP של הפונה, כפי שהיא מגיעה מכותרות הפרוקסי של Vercel.
+ * כתובת ה־IP של הפונה. הכותרת המועדפת היא `x-vercel-forwarded-for`, שאותה
+ * Vercel כותב בעצמו; אחריה `x-real-ip` ואז האיבר השמאלי של `x-forwarded-for`.
+ * אין שדה IP בגוף הבקשה, כדי שאי אפשר יהיה לזייף אותו מהדפדפן.
  * @param {any} req
- * @returns {string}
+ * @returns {string} הכתובת הנקייה, או "unknown" כשאין
  */
 function ipOf(req) {
   const headers = req.headers || {};
-  const forwarded = String(headers["x-forwarded-for"] || headers["x-real-ip"] || "");
+  const forwarded = String(
+    headers["x-vercel-forwarded-for"] || headers["x-real-ip"] || headers["x-forwarded-for"] || ""
+  );
   const first = forwarded.split(",")[0].trim();
   const raw = first || String((req.socket && req.socket.remoteAddress) || "");
   const clean = raw.replace(/[^0-9a-fA-F:.]/g, "").slice(0, MAX_IP);
   return clean || "unknown";
+}
+
+/**
+ * האם מדובר בכתובת IP שאפשר לייחס לה דיווח. בלי בדיקה זו בקשה בלי כותרת IP
+ * הייתה נרשמת תחת "unknown" ומסמנת את כל השחקנים באותו מפתח.
+ * @param {string} ip
+ * @returns {boolean}
+ */
+function isUsableIp(ip) {
+  if (!ip || ip === "unknown") return false;
+  if (IPV4.test(ip)) return true;
+  return ip.indexOf(":") >= 0;
 }
 
 /**
@@ -179,6 +209,48 @@ function cleanGame(value) {
 function cleanPlayer(value) {
   if (typeof value !== "string") return "";
   return /^[a-zA-Z0-9_-]{6,40}$/.test(value) ? value : "";
+}
+
+/**
+ * מגביל את סיבת הדיווח לרשימה סגורה. סיבה לא מוכרת נרשמת כ־"other", ולכן
+ * דפדפן לא יכול לסמן את עצמו כ"devtools" כדי שרשומתו תימחק אוטומטית.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function cleanReason(value) {
+  const reason = cleanText(value, MAX_TEXT).toLowerCase();
+  return REPORT_REASONS.indexOf(reason) >= 0 ? reason : "other";
+}
+
+/**
+ * האם הבקשה מגיעה מהאתר עצמו. Origin (או Referer כשאין Origin) חייב להתאים
+ * ל־Host של הבקשה; בקשה בלי כותרת כזו (curl/Postman/סקריפט) נדחית.
+ * @param {any} req
+ * @returns {boolean}
+ */
+function isTrustedRequest(req) {
+  const headers = req.headers || {};
+  const host = String(headers["x-forwarded-host"] || headers.host || "").toLowerCase();
+  if (!host) return false;
+  const raw = String(headers.origin || headers.referer || "");
+  if (!raw) return false;
+  try {
+    return new URL(raw).host.toLowerCase() === host;
+  } catch (error) {
+    logFailure("origin", error);
+    return false;
+  }
+}
+
+/**
+ * גוף הבקשה חייב להיות JSON — טופס HTML מהאתר אחר לא יכול לשלוח את הכותרת
+ * הזו, ולכן לא יכול לדווח או לנסות סיסמה בשם האתר.
+ * @param {any} req
+ * @returns {boolean}
+ */
+function isJsonRequest(req) {
+  const headers = req.headers || {};
+  return String(headers["content-type"] || "").toLowerCase().indexOf("application/json") === 0;
 }
 
 /**
@@ -245,18 +317,19 @@ async function handleLogin(config, req, res, source) {
  */
 async function reportCheat(config, req, source) {
   const ip = ipOf(req);
+  if (!isUsableIp(ip)) return;
   const key = "cheat:" + ip;
   const now = new Date().toISOString();
+  // HSETNX ולא HSET: הדיווח הראשון של אותה כתובת הוא הקובע, ולכן רמאי לא
+  // יכול לשכתב את הסיבה (או את השם) של עצמו בדיווח הבא.
   await redis(config, [
     ["HINCRBY", key, "count", "1"],
-    ["HSET", key,
-      "game", cleanGame(source.game),
-      "reason", cleanText(source.reason, MAX_TEXT) || "unknown",
-      "name", cleanText(source.name, MAX_NAME),
-      "player", cleanPlayer(source.player),
-      "last", now
-    ],
+    ["HSETNX", key, "game", cleanGame(source.game)],
+    ["HSETNX", key, "reason", cleanReason(source.reason)],
+    ["HSETNX", key, "name", cleanText(source.name, MAX_NAME)],
+    ["HSETNX", key, "player", cleanPlayer(source.player)],
     ["HSETNX", key, "first", now],
+    ["HSET", key, "last", now],
     ["SADD", "cheaters", ip],
     ["EXPIRE", key, CHEAT_TTL]
   ]);
@@ -299,6 +372,7 @@ function isStaleEntry(entry) {
  */
 async function isCheaterIp(config, req) {
   const ip = ipOf(req);
+  if (!isUsableIp(ip)) return false;
   const results = await redis(config, [
     ["SISMEMBER", "cheaters", ip],
     ["HGETALL", "cheat:" + ip]
@@ -513,6 +587,13 @@ module.exports = async function handler(req, res) {
 
     const config = redisConfig();
     if (!config) return send(res, 503, { ok: false, error: "storage" });
+
+    if (method === "POST" && !isJsonRequest(req)) {
+      return send(res, 415, { ok: false, error: "type" });
+    }
+    if (method === "POST" && !isTrustedRequest(req)) {
+      return send(res, 403, { ok: false, error: "origin" });
+    }
 
     const source = sourceOf(req);
     if (method === "POST") return await handlePost(config, req, res, source);

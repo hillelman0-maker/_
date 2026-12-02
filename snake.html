@@ -521,6 +521,7 @@
   <script src="guard.js"></script>
   <script src="admin.js"></script>
   <script>
+   (function () {
     /* סנייק - נחש על לוח 10x10. reset, spawnFood, setDir, update, draw, loop, begin. */
     const COLS = 10;
     const ROWS = 10;
@@ -1247,6 +1248,7 @@
     loadOnline();
     reset();
     requestAnimationFrame(animate);
+   })();
   </script>
 </body>
 </html>

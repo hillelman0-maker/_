@@ -21,6 +21,7 @@
     "scores-hook": "החלפת פונקציות השיאים מהקונסולה",
     "engine-hook": "החלפת מנוע המשחק מהקונסולה",
     "guard-hook": "ניסיון לעקוף את השומר",
+    other: "דיווח שלא זוהה",
     devtools: "פתיחת כלי פיתוח (בדיקה שהוסרה)"
   };
 
@@ -98,6 +99,8 @@
     cube.className = "guard-cube";
     cube.setAttribute("aria-label", "ניהול");
     cube.title = "ניהול";
+    // הסימון הזה עוצר את ספירת הלחיצות: לחיצות בתוך הניהול אינן נספרות
+    cube.setAttribute("data-guard-skip", "");
     cube.appendChild(document.createElement("span"));
     cube.addEventListener("click", open);
     document.body.appendChild(cube);
@@ -161,7 +164,6 @@
   function open() {
     if (!panel) return;
     panel.hidden = false;
-    if (window.GameGuard) window.GameGuard.setPanelOpen(true);
     if (isUnlocked()) {
       showBody();
       load();
@@ -176,7 +178,6 @@
   function close() {
     if (!panel) return;
     panel.hidden = true;
-    if (window.GameGuard) window.GameGuard.setPanelOpen(false);
   }
 
   /**

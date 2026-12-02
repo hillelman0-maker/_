@@ -43,6 +43,7 @@
    * @property {ScoreEntry[]} [top]
    * @property {number|null} [rank]
    * @property {Object<string, number>} [bests]
+   * @property {string} [token] טוקן סשן חתום — נדרש בכל כתיבת ניקוד
    */
 
   /**
@@ -52,6 +53,7 @@
    * @property {string} board
    * @property {string} [name]
    * @property {number} score
+   * @property {string} [token]
    */
 
   const ENDPOINT = "api/scores";
@@ -59,6 +61,13 @@
 
   /** @type {string} */
   let cachedPlayerId = "";
+
+  /**
+   * טוקן הסשן שהונפק על ידי השרת لكل משחק. הוא נשלח עם כל כתיבת ניקוד,
+   * והשרת מסיק ממנו כמה זמן המשחק רץ — בלי טוקן הכתיבה נדחית.
+   * @type {Object<string, string>}
+   */
+  const sessionTokens = Object.create(null);
 
   /**
    * מדווח על כשל שלא מפיל את המשחק. לא בולעים שגיאה בשקט — היא נרשמת
@@ -155,6 +164,38 @@
   }
 
   /**
+   * ממיר ניקוד למספר שלם חיובי, או null כשהערך פסול (NaN, שלילי, אינסוף).
+   * השרת בודק שוב ומגביל לתקרה של המשחק — זו רק הגנה כפולה בדפדפן.
+   * @param {unknown} value
+   * @returns {number|null}
+   */
+  function validScore(value) {
+    const score = Math.round(Number(value));
+    if (!Number.isFinite(score) || score <= 0) return null;
+    return score;
+  }
+
+  /**
+   * זוכר את הטוקן שהשרת החזיר, לפי שם המשחק.
+   * @param {unknown} game
+   * @param {unknown} token
+   */
+  function rememberToken(game, token) {
+    if (typeof game === "string" && typeof token === "string" && token) {
+      sessionTokens[game] = token;
+    }
+  }
+
+  /**
+   * הטוקן של המשחק, או מחרוזת ריקה כשלא הונפק (למשל אין שרת).
+   * @param {string} game
+   * @returns {string}
+   */
+  function tokenFor(game) {
+    return sessionTokens[game] || "";
+  }
+
+  /**
    * שולח בקשה לשרת ומנרמל את התשובה.
    * @param {Record<string, unknown>} params
    * @param {ScoreSubmission|null} [body]
@@ -173,6 +214,7 @@
         return null;
       }
       const data = await response.json();
+      if (data && data.ok) rememberToken(data.game || params.game, data.token);
       return data && data.ok ? data : null;
     } catch (error) {
       reportFailure("fetch", error);
@@ -207,8 +249,12 @@
      * @returns {Promise<ScoreResponse|null>}
      */
     submit: function (game, board, name, score) {
+      const value = validScore(score);
+      if (value === null) return Promise.resolve(null);
       /** @type {ScoreSubmission} */
-      const submission = { game: game, board: board, name: name, score: score };
+      const submission = {
+        game: game, board: board, name: name, score: value, token: tokenFor(game)
+      };
       return ask({ game: game, board: board }, submission);
     },
 
@@ -220,8 +266,10 @@
      * @returns {Promise<ScoreResponse|null>}
      */
     best: function (game, board, score) {
+      const value = validScore(score);
+      if (value === null) return Promise.resolve(null);
       /** @type {ScoreSubmission} */
-      const submission = { game: game, board: board, score: score };
+      const submission = { game: game, board: board, score: value, token: tokenFor(game) };
       return ask({ game: game, board: board }, submission);
     }
   };

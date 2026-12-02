@@ -564,6 +564,7 @@
   <script src="guard.js"></script>
   <script src="admin.js"></script>
   <script>
+   (function () {
     /*
      * ראנר — רץ אינסופי בפיקסל-ארט: T-Rex עם פרצוף השחקן, קקטוסים,
      * פטרודקטילים וכסף, על רקע שני גוונים בלבד (#f7f7f7 / #535353).
@@ -1786,6 +1787,7 @@
     showSetup();
     draw();
     raf = requestAnimationFrame(loop);
+   })();
   </script>
 </body>
 </html>

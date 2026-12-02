@@ -486,6 +486,7 @@
   <script src="guard.js"></script>
   <script src="admin.js"></script>
   <script>
+   (function () {
     /*
      * דודלג'אמפ - טיפוס אינסופי עם משטחים, קפיצים, טילים ומפלצות.
      * מבנה: addPlatform, fillUpwards, reset, begin, gameOver, update, draw, loop.
@@ -1216,6 +1217,7 @@
     loadOnline();
     reset();
     raf = requestAnimationFrame(loop);
+   })();
   </script>
 </body>
 </html>

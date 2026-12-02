@@ -17,11 +17,23 @@
  *
  * API:
  *   GET  /api/scores?game=snake&board=160&buckets=230,160,110,70&player=p1
- *   POST /api/scores  {game, board, name?, score, player}
- * התשובה: {ok, week, day, top:[{name, score}], rank, bests:{bucket: score}}
+ *   POST /api/scores  {game, board, name?, score, player, token}
+ * התשובה: {ok, week, day, top:[{name, score}], rank, bests:{bucket: score}, token}
+ *
+ * הגנות על הכתיבה (POST):
+ *   - כל תשובת GET נושאת `token` חתום ב־HMAC (SECRET בצד השרת) עם זמן
+ *     ההתחלה `t` שנקבע בשרת. בלי טוקן תקין הכתיבה נדחית (403), ולכן בקשה
+ *     עצמאית ב־curl/Postman בלי טעינת משחק אמיתית לא נכתבת.
+ *   - השרת משווה את זמן המשחק שחלף מאז `t` לניקוד: כל משחק מגדיר כמה
+ *     מילישניות מינימום נדרשות לכל נקודה, ולכן ניקוד גבוה בשנייה נדחה (400
+ *     `time`). במבוך נבדק שהזמן שנשלח אינו עולה על הזמן שחלף.
+ *   - הבקשה חייבת לבוא מאותו Host של האתר (Origin/Referer), עם
+ *     Content-Type: application/json — דפדפן באתר אחר לא יכול לכתוב.
+ *   - תקרת ניקוד לכל משחק, מכסת כתיבות לכל IP ותקרת שם.
  *
  * חלוקת האחריות בקובץ:
  *   חיטוי קלט  → cleanName / cleanBucket / cleanPlayer / cleanScore
+ *   סשן        → issueToken / readToken / checkPlayTime / isTrustedRequest
  *   תשתית      → redisConfig / redis
  *   בנייה      → buildPipeline / buildResponse
  *   טיפול בבקשה → readScores / writeScore / handler (מנתב בלבד)
@@ -29,9 +41,39 @@
 
 const GAMES = ["snake", "tetris", "doodle", "runner", "maze"];
 const MAX_SCORE = 10000000;
+/**
+ * תקרת ניקוד לכל משחק — הגנה מפני שליחת ניקוד מומצא ישירות ל־API. השרת לא
+ * מריץ את המשחק, ולכן הדרך היחידה לבדוק ניקוד היא טווח סביר: כל ערך מעל
+ * התקרה נדחה (400) ולא נכתב לשום לוח. התקרות נדיבות בכוונה, כדי שמשחק
+ * אמיתי ארוך לא ייחסם.
+ */
+const MAX_SCORE_BY_GAME = {
+  snake: 500000,
+  tetris: 2000000,
+  doodle: 300000,
+  runner: 500000,
+  maze: 9999500 // הניקוד הוא 10,000,000 פחות זמן הריצה במילישניות
+};
 const MAX_NAME = 14;
 const MAX_IP = 64;
 const BOARD_TTL = 60 * 60 * 24 * 10;
+const WRITE_LIMIT = 40;
+const WRITE_TTL = 60 * 5;
+const SESSION_TTL = 60 * 60 * 6;
+const MIN_PLAYTIME = 3000;
+const MAZE_INVERT = 10000000;
+const MAZE_MIN_MS = 60000;
+const MAX_STAGE = 50;
+/**
+ * כמה מילישניות של משחק אמיתי נדרשות לפחות לכל נקודת ניקוד. הערכים נדיבים
+ * בכוונה (הרבה מעל הקצב הפיזיקלי האפשרי), כדי שמשחק ארוך ולגיטימי לא ייחסם
+ * אבל ניקוד שנשלח מיד עם טעינת העמוד יידחה.
+ */
+const MIN_MS_PER_POINT = { snake: 8, tetris: 2, doodle: 5, runner: 8 };
+const SCORE_SECRET = (() => {
+  const env = process.env || {};
+  return String(env.SCORE_SECRET || env.ADMIN_PASSWORD || "boblil-games-score-2024");
+})();
 
 /**
  * @typedef {{url: string, token: string}} RedisConfig
@@ -69,13 +111,19 @@ function weekKey() {
 }
 
 /**
- * מנטרל תווי בקרה ומגביל אורך.
+ * מנטרל תווי בקרה ותווי HTML ומגביל אורך. השם מוצג בטבלה, ולכן גם אם שכבת
+ * התצוגה תשתנה בעתיד ל־innerHTML, אין בו תגית שאפשר להריץ.
  * @param {unknown} value
  * @returns {string}
  */
 function cleanName(value) {
   if (typeof value !== "string") return "";
-  return value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_NAME);
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[<>"'`&]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_NAME);
 }
 
 /**
@@ -103,17 +151,36 @@ function cleanPlayer(value) {
 
 /**
  * כתובת ה־IP של הפונה, מכותרות הפרוקסי של Vercel בלבד — אין שדה IP בגוף
- * הבקשה, אחרת אפשר לזייף אותו מהדפדפן.
+ * הבקשה, אחרת אפשר לזייף אותו מהדפדפן. אותה כותרת בדיוק כמו ב־api/cheats.js,
+ * אחרת רמאי שזוהה שם לא היה מזוהה כאן.
  * @param {any} req
  * @returns {string}
  */
 function ipOf(req) {
   const headers = req.headers || {};
-  const forwarded = String(headers["x-forwarded-for"] || headers["x-real-ip"] || "");
+  const forwarded = String(
+    headers["x-vercel-forwarded-for"] || headers["x-real-ip"] || headers["x-forwarded-for"] || ""
+  );
   const first = forwarded.split(",")[0].trim();
   const raw = first || String((req.socket && req.socket.remoteAddress) || "");
   const clean = raw.replace(/[^0-9a-fA-F:.]/g, "").slice(0, MAX_IP);
   return clean || "unknown";
+}
+
+/**
+ * האם הפונה מיצה את מכסת הכתיבות שלו לחלון הזמן הקרוב. מונע הצפה של
+ * כתיבות ניקוד אוטומטיות (כל כתיבה היא ניסיון לקבוע שיא).
+ * @param {RedisConfig} config
+ * @param {any} req
+ * @returns {Promise<boolean>}
+ */
+async function tooManyWrites(config, req) {
+  const key = "sub:" + ipOf(req);
+  const results = await redis(config, [
+    ["INCR", key],
+    ["EXPIRE", key, String(WRITE_TTL)]
+  ]);
+  return Number(results[0] || 0) > WRITE_LIMIT;
 }
 
 /**
@@ -128,13 +195,145 @@ async function isCheater(config, req) {
 }
 
 /**
- * ממיר ניקוד למספר שלם חיובי, או 0 כשהערך פסול.
- * @param {unknown} value
+ * תקרת הניקוד של משחק, או התקרה הכללית כשהמשחק לא מוכר.
+ * @param {string} game
  * @returns {number}
  */
-function cleanScore(value) {
+function cleanScoreCap(game) {
+  return MAX_SCORE_BY_GAME[game] || MAX_SCORE;
+}
+
+/**
+ * חותם טוקן סשן: גוף base64url + חתימת HMAC-SHA256. הגוף מכיל את המשחק,
+ * מזהה השחקן, זמן ההתחלה (שנקבע בשרת) ומזהה אקראי לכל סשן.
+ * @param {string} data
+ * @returns {string}
+ */
+function signToken(data) {
+  return require("node:crypto").createHmac("sha256", SCORE_SECRET).update(data).digest("hex");
+}
+
+/**
+ * מנפיק טוקן סשן לשחקן במשחק. הטוקן לא ניתן לזיוף בלי SECRET, ולכן הלקוח לא
+ * יכול לקבוע זמן התחלה מוקדם מדי כדי "להרוויח" זמן משחק.
+ * @param {string} game
+ * @param {string} player
+ * @returns {string}
+ */
+function issueToken(game, player) {
+  const payload = {
+    g: game,
+    p: player,
+    t: Date.now(),
+    n: Math.random().toString(36).slice(2, 10)
+  };
+  const data = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  return data + "." + signToken(data);
+}
+
+/**
+ * קורא טוקן סשן ומחזיר כמה מילישניות של משחק עברו מאז שהונפק, או -1 כשהטוקן
+ * פסול, מזויף, שייך למשחק/שחקן אחרים או ישן מדי.
+ * @param {unknown} value
+ * @param {string} game
+ * @param {string} player
+ * @returns {number}
+ */
+function readToken(value, game, player) {
+  if (typeof value !== "string" || value.length > 400) return -1;
+  const parts = value.split(".");
+  if (parts.length !== 2) return -1;
+  let expected;
+  try {
+    expected = signToken(parts[0]);
+  } catch (error) {
+    logFailure("signToken", error);
+    return -1;
+  }
+  if (expected.length !== parts[1].length) return -1;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ parts[1].charCodeAt(i);
+  if (diff !== 0) return -1;
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+  } catch (error) {
+    logFailure("token payload", error);
+    return -1;
+  }
+  if (!payload || payload.g !== game || payload.p !== player) return -1;
+  const started = Number(payload.t);
+  if (!Number.isFinite(started)) return -1;
+  const elapsed = Date.now() - started;
+  if (elapsed < 0 || elapsed > SESSION_TTL * 1000) return -1;
+  return elapsed;
+}
+
+/**
+ * האם זמן המשחק שחלף מאז הנפקת הטוקן מאפשר את הניקוד שנשלח. זו הבדיקה
+ * שמונעת שליחת שיא גבוה מיד עם טעינת העמוד, ומבוססת על חוקי הניקוד של
+ * המשחקים עצמם (במבוך הניקוד הוא זמן הפוך, ובספיד־ראן הזמן חייב להיות קטן
+ * מהזמן שחלף).
+ * @param {string} game
+ * @param {string} board
+ * @param {number} score
+ * @param {number} elapsed
+ * @returns {boolean}
+ */
+function checkPlayTime(game, board, score, elapsed) {
+  if (elapsed < MIN_PLAYTIME) return false;
+  if (game === "maze") {
+    if (/^sr\d{1,3}$/.test(board)) {
+      const ms = MAZE_INVERT - score;
+      return ms >= MAZE_MIN_MS && ms <= elapsed;
+    }
+    return score <= MAX_STAGE;
+  }
+  const rate = MIN_MS_PER_POINT[game] || 10;
+  return elapsed >= score * rate;
+}
+
+/**
+ * האם הבקשה מגיעה מהאתר עצמו. Origin (או Referer כשאין Origin) חייב להתאים
+ * ל־Host של הבקשה; בקשה בלי כותרת כזו (curl/Postman/סקריפט) נדחית.
+ * @param {any} req
+ * @returns {boolean}
+ */
+function isTrustedRequest(req) {
+  const headers = req.headers || {};
+  const host = String(headers["x-forwarded-host"] || headers.host || "").toLowerCase();
+  if (!host) return false;
+  const raw = String(headers.origin || headers.referer || "");
+  if (!raw) return false;
+  try {
+    return new URL(raw).host.toLowerCase() === host;
+  } catch (error) {
+    logFailure("origin", error);
+    return false;
+  }
+}
+
+/**
+ * גוף הבקשה חייב להיות JSON — טופס HTML מהאתר אחר לא יכול לשלוח את הכותרת
+ * הזו, ולכן לא יכול לכתוב ניקוד בשם השחקן.
+ * @param {any} req
+ * @returns {boolean}
+ */
+function isJsonRequest(req) {
+  const headers = req.headers || {};
+  return String(headers["content-type"] || "").toLowerCase().indexOf("application/json") === 0;
+}
+
+/**
+ * ממיר ניקוד למספר שלם חיובי, או 0 כשהערך פסול או מעל התקרה של אותו משחק.
+ * @param {unknown} value
+ * @param {string} game
+ * @returns {number}
+ */
+function cleanScore(value, game) {
   const score = Math.round(Number(value));
-  if (!Number.isFinite(score) || score <= 0 || score > MAX_SCORE) return 0;
+  const cap = cleanScoreCap(game);
+  if (!Number.isFinite(score) || score <= 0 || score > cap) return 0;
   return score;
 }
 
@@ -352,26 +551,41 @@ async function readScores(config, request, res) {
     name: "", score: 0, wanted: wanted
   });
   const results = await redis(config, pipeline.commands);
-  return send(res, 200, buildResponse(week, results, pipeline.bestReads, pipeline.topAt, pipeline.rankAt));
+  const payload = buildResponse(week, results, pipeline.bestReads, pipeline.topAt, pipeline.rankAt);
+  // הטוקן מונפק כאן, בזמן טעינת המשחק, וזה מה שמאפשר לשרת לדעת כמה זמן
+  // באמת שוחקו לפני שהניקוד נשלח.
+  if (request.player) payload.token = issueToken(request.game, request.player);
+  return send(res, 200, payload);
 }
 
 /**
- * רושם ניקוד חדש (אם יש) ומחזיר את התשובה. ניקוד של רמאי לא נכתב לטבלה
- * השבועית (השם נשאר ריק) — רק השיא האישי שלו מתעדכן.
+ * רושם ניקוד חדש (אם יש) ומחזיר את התשובה. ניקוד של רמאי לא נכתב בכלל —
+ * לא לטבלה השבועית ולא לשיא האישי. בקשה בלי מזהה שחקן, עם ניקוד מחוץ לטווח
+ * הסביר של המשחק, או מעל מכסת הכתיבות של ה־IP נדחית ולא נכתבת.
  * @param {RedisConfig} config
  * @param {ParsedRequest} request
  * @param {any} req
  * @param {any} res
  */
 async function writeScore(config, request, req, res) {
-  const score = cleanScore(request.source.score);
+  if (!request.player) return send(res, 400, { ok: false, error: "player" });
+  const score = cleanScore(request.source.score, request.game);
   if (!score) return send(res, 400, { ok: false, error: "score" });
+  const elapsed = readToken(request.source.token, request.game, request.player);
+  if (elapsed < 0) return send(res, 403, { ok: false, error: "session" });
+  if (!checkPlayTime(request.game, request.board, score, elapsed)) {
+    return send(res, 400, { ok: false, error: "time" });
+  }
+  if (await tooManyWrites(config, req)) return send(res, 429, { ok: false, error: "rate" });
 
+  // רמאי לא נכתב לשום לוח וגם לא לשיא האישי שלו: הדיווח עליו לא אמור לעזור לו.
   const cheater = await isCheater(config, req);
   const week = weekKey();
   const pipeline = buildPipeline({
     game: request.game, board: request.board, week: week, player: request.player,
-    name: cheater ? "" : cleanName(request.source.name), score: score, wanted: [request.board]
+    name: cheater ? "" : cleanName(request.source.name),
+    score: cheater ? 0 : score,
+    wanted: cheater ? [] : [request.board]
   });
   const results = await redis(config, pipeline.commands);
   return send(res, 200, buildResponse(week, results, pipeline.bestReads, pipeline.topAt, pipeline.rankAt));
@@ -387,6 +601,7 @@ function send(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.end(payload === null ? "" : JSON.stringify(payload));
 }
 
@@ -432,7 +647,11 @@ module.exports = async function handler(req, res) {
     if (!request.game) return send(res, 400, { ok: false, error: "game" });
     if (!request.board) return send(res, 400, { ok: false, error: "board" });
 
-    if (method === "POST") return await writeScore(config, request, req, res);
+    if (method === "POST") {
+      if (!isJsonRequest(req)) return send(res, 415, { ok: false, error: "type" });
+      if (!isTrustedRequest(req)) return send(res, 403, { ok: false, error: "origin" });
+      return await writeScore(config, request, req, res);
+    }
     return await readScores(config, request, res);
   } catch (error) {
     logFailure("handler", error);

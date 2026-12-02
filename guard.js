@@ -13,14 +13,15 @@
  * סימון רמאי שנוצר בבדיקות שהוסרו (פתיחת כלי פיתוח / גודל חלון) נמחק פעם
  * אחת בטעינה, כדי שמי שסומן בטעות לא יופנה לאליאקספרס יותר.
  *
- * הגנת קוד: תפריט הלחיצה הימנית, F12, ‏Ctrl+Shift+I/J/C/K ו־Ctrl+U חסומים,
- * ואובייקטי ה־API של המשחק (OnlineScores, MazeGame, GameGuard) מוקפאים אחרי
- * הטעינה, כך שפקודה בקונסולה לא יכולה להחליף אותם. זו הגנה בסיסית ולא הצפנה:
- * מי שמתעקש יכול עדיין לקרוא את הקבצים מהרשת.
+ * הגנת קוד: אין כאן חסימת F12 או תפריט ימני — אלה לא אבטחה, כי אפשר לעקוף
+ * אותם מהדפדפן. ההגנה האמיתית היא שאובייקטי ה־API של המשחק (OnlineScores,
+ * MazeGame, GameGuard) מוקפאים אחרי הטעינה, כך שפקודה בקונסולה לא יכולה
+ * להחליף אותם, ושהשרת הוא זה שמחליט על ניקוד (api/scores.js).
  *
- * חוזה חיצוני: window.GameGuard = {game, report, isCheater, setPanelOpen,
- * isRedirectEnabled}. אין setter להפנייה, כדי שפקודה בקונסולה לא תוכל
- * לכבות אותה.
+ * חוזה חיצוני: window.GameGuard = {game, report, isCheater, isRedirectEnabled}.
+ * אין setter להפנייה ואין פונקציה שמכבה את ספירת הלחיצות, כדי שפקודה
+ * בקונסולה לא תוכל לעקוף את ההפנייה. לחיצות בתוך חלונית הניהול מדולגות לפי
+ * התכונה `data-guard-skip` שעל האלמנט עצמו, ולא לפי דגל שאפשר לשנות.
  */
 (function () {
   "use strict";
@@ -39,8 +40,6 @@
 
   /** @type {boolean} */
   let redirectEnabled = true;
-  /** @type {boolean} */
-  let panelOpen = false;
   /** @type {boolean} */
   let cheaterFlagged = false;
   /** @type {number} */
@@ -146,7 +145,10 @@
    */
   function migrateFlag() {
     try {
-      if (localStorage.getItem(VERSION_KEY) === FLAG_VERSION) return;
+      // השוואה מספרית: ערך שהוזן ידנית לדפדפן (למשל "999") לא מפעיל מחיקה
+      // חוזרת של הסימון בכל טעינה.
+      const stored = Number(localStorage.getItem(VERSION_KEY));
+      if (Number.isFinite(stored) && stored >= Number(FLAG_VERSION)) return;
       localStorage.removeItem(FLAG_KEY);
       localStorage.removeItem(CLICKS_KEY);
       localStorage.setItem(VERSION_KEY, FLAG_VERSION);
@@ -290,7 +292,7 @@
    * @param {PointerEvent} event
    */
   function countClick(event) {
-    if (panelOpen || !cheaterFlagged) return;
+    if (!cheaterFlagged) return;
     const target = event.target;
     if (target && target.closest && target.closest("[data-guard-skip]")) return;
     clickCount = readClicks() + 1;
@@ -314,26 +316,6 @@
         if (data.cheater === false && cheaterFlagged) clearFlag();
       })
       .catch(error => reportFailure("settings", error));
-  }
-
-  /**
-   * חוסם את תפריט הלחיצה הימנית, שדרכו מגיעים ל"הצג מקור" ולכלי הפיתוח.
-   * @param {MouseEvent} event
-   */
-  function blockContextMenu(event) {
-    event.preventDefault();
-  }
-
-  /**
-   * חוסם את קיצורי המקלדת שמציגים את הקוד: F12, ‏Ctrl+Shift+I/J/C/K ו־Ctrl+U.
-   * @param {KeyboardEvent} event
-   */
-  function blockSourceKeys(event) {
-    const key = String(event.key || "").toLowerCase();
-    const opensInspector = (event.ctrlKey || event.metaKey) && event.shiftKey &&
-      ["i", "j", "c", "k"].indexOf(key) >= 0;
-    const opensSource = (event.ctrlKey || event.metaKey) && key === "u";
-    if (event.key === "F12" || opensInspector || opensSource) event.preventDefault();
   }
 
   /**
@@ -366,8 +348,6 @@
   }
 
   migrateFlag();
-  document.addEventListener("contextmenu", blockContextMenu);
-  document.addEventListener("keydown", blockSourceKeys, true);
   cheaterFlagged = readFlagged();
   document.addEventListener("pointerdown", countClick, true);
   window.addEventListener("load", startWatching);
@@ -383,14 +363,6 @@
      */
     isCheater: function () {
       return cheaterFlagged;
-    },
-
-    /**
-     * חלונית הניהול מדווחת שהיא פתוחה, כדי לחיצות בתוכה לא ייספרו.
-     * @param {boolean} value
-     */
-    setPanelOpen: function (value) {
-      panelOpen = !!value;
     },
 
     /**
