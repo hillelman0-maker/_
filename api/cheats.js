@@ -422,7 +422,7 @@ async function scanKeys(config, pattern) {
 }
 
 /**
- * מסיר שם מכל לוחות השבוע, או מזהה שחקן מכל השיאים האישיים.
+ * מסיר שם מכל לוחות השבוע וכל הזמנים, או מזהה שחקן מכל השיאים האישיים.
  * @param {RedisConfig} config
  * @param {string} pattern
  * @param {string} member
@@ -447,8 +447,9 @@ async function deleteEntry(config, source) {
   const player = cleanPlayer(source.player);
   if (!name && !player) return 0;
   const fromBoards = await removeMember(config, "lb:*", name);
+  const fromAllTime = await removeMember(config, "all:*", name);
   const fromBests = await removeMember(config, "best:*", player);
-  return fromBoards + fromBests;
+  return fromBoards + fromAllTime + fromBests;
 }
 
 /**
@@ -478,7 +479,7 @@ async function forgetCheater(config, value) {
 }
 
 /**
- * מוחק את כל לוחות השבוע והשיאים האישיים של משחק אחד.
+ * מוחק את כל לוחות השבוע, לוחות כל הזמנים והשיאים האישיים של משחק אחד.
  * @param {RedisConfig} config
  * @param {unknown} gameValue
  * @returns {Promise<number>} מספר המפתחות שנמחקו
@@ -487,8 +488,9 @@ async function clearGame(config, gameValue) {
   const game = cleanGame(gameValue);
   if (!game) return 0;
   const boards = await scanKeys(config, "lb:" + game + ":*");
+  const allTime = await scanKeys(config, "all:" + game + ":*");
   const bests = await scanKeys(config, "best:" + game + ":*");
-  const keys = boards.concat(bests);
+  const keys = boards.concat(allTime, bests);
   if (!keys.length) return 0;
   const results = await redis(config, keys.map(key => ["DEL", key]));
   return results.reduce((total, value) => total + (Number(value) || 0), 0);

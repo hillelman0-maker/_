@@ -13,12 +13,14 @@
  * מבנה הנתונים ב־Redis:
  *   lb:<game>:<bucket>:<week> sorted set — שלושת השיאים של השבוע (member=שם, score=ניקוד)
  *   best:<game>:<bucket>      sorted set — השיא האישי (member=מזהה שחקן, score=ניקוד)
+ *   all:<game>:<bucket>       sorted set — עשרת השיאים בכל הזמנים (member=שם, score=ניקוד)
  * ה־bucket בסנייק הוא המהירות ("160" וכו'), כדי שלכל מהירות שיא נפרד.
  *
  * API:
  *   GET  /api/scores?game=snake&board=160&buckets=230,160,110,70&player=p1
  *   POST /api/scores  {game, board, name?, score, player, token}
- * התשובה: {ok, week, day, top:[{name, score}], rank, bests:{bucket: score}, token}
+ * התשובה: {ok, week, day, top:[{name, score}], alltime:[{name, score}], rank,
+ *           bests:{bucket: score}, token}
  *
  * הגנות על הכתיבה (POST):
  *   - כל תשובת GET נושאת `token` חתום ב־HMAC (SECRET בצד השרת) עם זמן
@@ -57,6 +59,7 @@ const MAX_SCORE_BY_GAME = {
 const MAX_NAME = 14;
 const MAX_IP = 64;
 const BOARD_TTL = 60 * 60 * 24 * 10;
+const ALL_BOARD_SIZE = 10;
 const WRITE_LIMIT = 40;
 const WRITE_TTL = 60 * 5;
 const SESSION_TTL = 60 * 60 * 6;
@@ -459,7 +462,7 @@ function bucketsOf(source, board) {
  * בונה את כל פקודות ה־Redis של הבקשה ב־pipeline אחד: כתיבה (אם יש ניקוד),
  * קריאת השיאים האישיים, וקריאת שלושת המקומות בטבלה.
  * @param {{game: string, board: string, week: string, player: string, name: string, score: number, wanted: string[]}} input
- * @returns {{commands: RedisCommand[], bestReads: BestRead[], topAt: number, rankAt: number}}
+ * @returns {{commands: RedisCommand[], bestReads: BestRead[], topAt: number, allAt: number, rankAt: number}}
  */
 function buildPipeline(input) {
   const commands = [];
@@ -479,6 +482,11 @@ function buildPipeline(input) {
       // נשארים רק שלושת הראשונים
       commands.push(["ZREMRANGEBYRANK", boardKeyName, "0", "-4"]);
       commands.push(["EXPIRE", boardKeyName, String(BOARD_TTL)]);
+
+      // לוח כל הזמנים אינו פג לעולם, ולכן נשמרות בו רק עשר הרשומות הראשונות
+      const allKeyName = allTimeKey(input.game, input.board);
+      commands.push(["ZADD", allKeyName, "GT", "CH", String(input.score), input.name]);
+      commands.push(["ZREMRANGEBYRANK", allKeyName, "0", String(-(ALL_BOARD_SIZE + 1))]);
     }
   }
 
@@ -492,15 +500,22 @@ function buildPipeline(input) {
   const topAt = commands.length;
   commands.push(["ZREVRANGE", boardKey(input.game, input.board, input.week), "0", "2", "WITHSCORES"]);
 
-  return { commands: commands, bestReads: bestReads, topAt: topAt, rankAt: rankAt };
+  const allAt = commands.length;
+  commands.push([
+    "ZREVRANGE", allTimeKey(input.game, input.board),
+    "0", String(ALL_BOARD_SIZE - 1), "WITHSCORES"
+  ]);
+
+  return { commands: commands, bestReads: bestReads, topAt: topAt, allAt: allAt, rankAt: rankAt };
 }
 
 /**
  * WITHSCORES מגיע כמערך שטוח: [שם, ניקוד, שם, ניקוד...].
  * @param {unknown} result
+ * @param {number} [limit] מספר השורות המקסימלי (ברירת מחדל: שלושת השבוע)
  * @returns {Array<{name: string, score: number}>}
  */
-function toTop(result) {
+function toTop(result, limit) {
   if (!Array.isArray(result)) return [];
   const list = [];
   for (let i = 0; i + 1 < result.length; i += 2) {
@@ -508,7 +523,7 @@ function toTop(result) {
     if (!Number.isFinite(score)) continue;
     list.push({ name: String(result[i]), score: score });
   }
-  return list.slice(0, 3);
+  return list.slice(0, limit || 3);
 }
 
 /**
@@ -517,10 +532,11 @@ function toTop(result) {
  * @param {Array<unknown>} results
  * @param {BestRead[]} bestReads
  * @param {number} topAt
+ * @param {number} allAt
  * @param {number} rankAt
  * @returns {Record<string, unknown>}
  */
-function buildResponse(week, results, bestReads, topAt, rankAt) {
+function buildResponse(week, results, bestReads, topAt, allAt, rankAt) {
   const bests = {};
   bestReads.forEach(entry => {
     const value = Number(results[entry.index]);
@@ -532,6 +548,7 @@ function buildResponse(week, results, bestReads, topAt, rankAt) {
     week: week,
     day: week,
     top: toTop(results[topAt]),
+    alltime: toTop(results[allAt], ALL_BOARD_SIZE),
     rank: Number.isFinite(rankValue) ? rankValue + 1 : null,
     bests: bests
   };
@@ -551,7 +568,9 @@ async function readScores(config, request, res) {
     name: "", score: 0, wanted: wanted
   });
   const results = await redis(config, pipeline.commands);
-  const payload = buildResponse(week, results, pipeline.bestReads, pipeline.topAt, pipeline.rankAt);
+  const payload = buildResponse(
+    week, results, pipeline.bestReads, pipeline.topAt, pipeline.allAt, pipeline.rankAt
+  );
   // הטוקן מונפק כאן, בזמן טעינת המשחק, וזה מה שמאפשר לשרת לדעת כמה זמן
   // באמת שוחקו לפני שהניקוד נשלח.
   if (request.player) payload.token = issueToken(request.game, request.player);
@@ -588,7 +607,9 @@ async function writeScore(config, request, req, res) {
     wanted: cheater ? [] : [request.board]
   });
   const results = await redis(config, pipeline.commands);
-  return send(res, 200, buildResponse(week, results, pipeline.bestReads, pipeline.topAt, pipeline.rankAt));
+  return send(res, 200, buildResponse(
+    week, results, pipeline.bestReads, pipeline.topAt, pipeline.allAt, pipeline.rankAt
+  ));
 }
 
 /**
@@ -624,6 +645,16 @@ function boardKey(game, bucket, day) {
  */
 function bestKey(game, bucket) {
   return "best:" + game + ":" + bucket;
+}
+
+/**
+ * מפתח לוח כל הזמנים של אותו bucket — בלי TTL, נשמר עד מחיקה יזומה.
+ * @param {string} game
+ * @param {string} bucket
+ * @returns {string}
+ */
+function allTimeKey(game, bucket) {
+  return "all:" + game + ":" + bucket;
 }
 
 /**

@@ -40,7 +40,8 @@
    * @property {boolean} ok
    * @property {string} [week]
    * @property {string} [day]
-   * @property {ScoreEntry[]} [top]
+   * @property {ScoreEntry[]} [top] שלושת השיאים של השבוע
+   * @property {ScoreEntry[]} [alltime] עשרת השיאים בכל הזמנים
    * @property {number|null} [rank]
    * @property {Object<string, number>} [bests]
    * @property {string} [token] טוקן סשן חתום — נדרש בכל כתיבת ניקוד

@@ -432,6 +432,47 @@
       .rail a { width: 60px; height: 60px; }
     }
 
+    /* --- לוח המובילים בכל הזמנים: עמודה בצד שמאל של המשחק --- */
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 460px) 260px;
+      gap: 24px;
+      align-items: start;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .layout > .wrap { width: 100%; }
+
+    .alltime {
+      margin: 0;
+      padding: 16px 16px 6px;
+    }
+
+    .alltime,
+    .alltime * { border-radius: 0 !important; }
+
+    .alltime h2 { font-size: 0.95rem; }
+
+    .alltime table { font-size: 0.85rem; }
+
+    .alltime th,
+    .alltime td { padding: 7px 6px; font-size: 0.82rem; }
+
+    .alltime td.rank { width: 30px; }
+
+    .alltime td.value { width: 72px; }
+
+    .alltime td.empty {
+      padding: 16px 6px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    @media (max-width: 1249px) {
+      .layout { grid-template-columns: minmax(0, 460px); }
+      .alltime { margin-top: 16px; }
+    }
   </style>
 </head>
 <body>
@@ -449,6 +490,7 @@
     <a href="runner.html"><img src="assets/tile-runner.webp?v=1" alt="משחק דינוזאור"><span>משחק דינוזאור</span></a>
     <a href="spend.html"><img src="assets/tile-spend.webp?v=1" alt="Spend Tora Omada Money"><span>Spend Tora Omada Money</span></a>
   </nav>
+  <div class="layout">
   <div class="wrap">
     <header>
       <h1>דודלג'אמפ</h1>
@@ -481,6 +523,16 @@
         <tbody id="leaders-body"></tbody>
       </table>
     </section>
+    </div>
+    <aside class="leaders alltime" aria-labelledby="alltime-title">
+      <h2 id="alltime-title">מובילים בכל הזמנים</h2>
+      <table>
+        <thead>
+          <tr><th scope="col">מקום</th><th scope="col">שם</th><th scope="col">גובה</th></tr>
+        </thead>
+        <tbody id="alltime-body"></tbody>
+      </table>
+    </aside>
   </div>
   <script src="scores.js"></script>
   <script src="guard.js"></script>
@@ -502,6 +554,7 @@
     const overlayText = document.getElementById("overlay-text");
     const startBtn = document.getElementById("start");
     const leadersBody = document.getElementById("leaders-body");
+    const allTimeBody = document.getElementById("alltime-body");
     const recordForm = document.getElementById("record-form");
     const recordLabel = document.getElementById("record-label");
     const recordName = document.getElementById("record-name");
@@ -770,6 +823,36 @@
         }
         renderLeaders();
       }
+      if (Array.isArray(data.alltime)) renderAllTime(data.alltime);
+    }
+
+    // ---- לוח המובילים בכל הזמנים: עשרת השיאים הגבוהים שנרשמו אי פעם ----
+    function renderAllTime(list) {
+      allTimeBody.textContent = "";
+      if (!Array.isArray(list) || !list.length) {
+        const row = document.createElement("tr");
+        const cellEl = document.createElement("td");
+        cellEl.colSpan = 3;
+        cellEl.className = "empty";
+        cellEl.textContent = "אין עדיין תוצאות.";
+        row.append(cellEl);
+        allTimeBody.append(row);
+        return;
+      }
+      list.forEach((item, index) => {
+        const row = document.createElement("tr");
+        if (index === 0) row.className = "top";
+        const rank = document.createElement("td");
+        rank.className = "rank";
+        rank.textContent = String(index + 1);
+        const name = document.createElement("td");
+        name.textContent = item.name;
+        const value = document.createElement("td");
+        value.className = "value";
+        value.textContent = Number(item.score).toLocaleString("en-US");
+        row.append(rank, name, value);
+        allTimeBody.append(row);
+      });
     }
 
     function loadOnline() {
@@ -1214,6 +1297,7 @@
     });
 
     face.addEventListener("load", draw);
+    renderAllTime(null);
     loadOnline();
     reset();
     raf = requestAnimationFrame(loop);
