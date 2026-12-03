@@ -513,6 +513,15 @@
 
     .alltime h2 { font-size: 0.9rem; }
 
+    .alltime h3 {
+      margin: 14px 0 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .alltime table + h3 { margin-top: 18px; }
+
     .alltime table {
       width: 100%;
       border-collapse: collapse;
@@ -610,12 +619,20 @@
     </div>
     </div>
     <aside class="leaders alltime" aria-labelledby="alltime-title">
-      <h2 id="alltime-title">מובילים בכל הזמנים — ספיד ראן 50</h2>
-      <table>
+      <h2 id="alltime-title">מובילים בכל הזמנים</h2>
+      <h3>ספיד ראן — עד שלב 25</h3>
+      <table aria-label="מובילים בכל הזמנים עד שלב 25">
         <thead>
           <tr><th scope="col">מקום</th><th scope="col">שם</th><th scope="col">זמן</th></tr>
         </thead>
-        <tbody id="alltime-body"></tbody>
+        <tbody id="alltime-body-25"></tbody>
+      </table>
+      <h3>ספיד ראן — עד שלב 50</h3>
+      <table aria-label="מובילים בכל הזמנים עד שלב 50">
+        <thead>
+          <tr><th scope="col">מקום</th><th scope="col">שם</th><th scope="col">זמן</th></tr>
+        </thead>
+        <tbody id="alltime-body-50"></tbody>
       </table>
     </aside>
   </div>
@@ -669,7 +686,11 @@
       const timerVal = document.getElementById("timer-val");
       const speedrunEl = document.getElementById("speedrun");
       const speedrunBody = document.getElementById("speedrun-body");
-      const allTimeBody = document.getElementById("alltime-body");
+      /** @type {Object<string, HTMLTableSectionElement|null>} */
+      const allTimeBodies = {
+        "25": document.getElementById("alltime-body-25"),
+        "50": document.getElementById("alltime-body-50")
+      };
 
       const LEVELS = window.MazeLevels || [];
       const WORLD_NAMES = ["", "עולם 1 — בורות ורצפה בוגדנית", "עולם 2 — דוקרנים, מסורים וקירות",
@@ -725,9 +746,16 @@
         return minutes + ":" + String(seconds).padStart(2, "0") + "." + String(cents).padStart(2, "0");
       }
 
-      // ---- לוח המובילים בכל הזמנים: עשרת הזמנים המהירים ביותר בראן של 50 שלבים ----
-      function renderAllTime(data) {
-        allTimeBody.textContent = "";
+      // ---- לוח המובילים בכל הזמנים: עשרת הזמנים המהירים ביותר בכל אחד מהראנים ----
+      /**
+       * מצייר טבלת מובילים בכל הזמנים בתוך גוף הטבלה שהתקבל.
+       * @param {HTMLTableSectionElement|null} body גוף הטבלה (25 או 50 שלבים)
+       * @param {Object|null} data תשובת השרת עם שדה alltime
+       * @returns {void}
+       */
+      function renderAllTime(body, data) {
+        if (!body) return;
+        body.textContent = "";
         const list = data && Array.isArray(data.alltime) ? data.alltime : [];
         if (!list.length) {
           const row = document.createElement("tr");
@@ -736,7 +764,7 @@
           cellEl.className = "empty";
           cellEl.textContent = "אין עדיין תוצאות.";
           row.append(cellEl);
-          allTimeBody.append(row);
+          body.append(row);
           return;
         }
         list.forEach((item, index) => {
@@ -751,8 +779,28 @@
           value.className = "value";
           value.textContent = fmtTime(SR_INVERT - Number(item.score));
           row.append(rank, name, value);
-          allTimeBody.append(row);
+          body.append(row);
         });
+      }
+
+      /**
+       * טוען את לוח כל הזמנים של ראן אחד מהשרת ומצייר אותו.
+       * @param {number} limit 25 או 50 שלבים
+       * @returns {void}
+       */
+      function loadAllTime(limit) {
+        const body = allTimeBodies[String(limit)];
+        if (!body) return;
+        if (!window.OnlineScores) {
+          renderAllTime(body, null);
+          return;
+        }
+        window.OnlineScores.get("maze", "sr" + limit, [])
+          .then(data => renderAllTime(body, data))
+          .catch(error => {
+            console.warn("[maze] all-time board failed:", error);
+            renderAllTime(body, null);
+          });
       }
 
       function srKey(limit) {
@@ -986,11 +1034,7 @@
         start = 0;
       }
 
-      if (window.OnlineScores) {
-        window.OnlineScores.get("maze", "sr50", []).then(renderAllTime).catch(() => renderAllTime(null));
-      } else {
-        renderAllTime(null);
-      }
+      SR_LIMITS.forEach(loadAllTime);
 
       window.MazeGame.start(start);
     })();
