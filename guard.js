@@ -1,17 +1,25 @@
 /*
- * guard.js — זיהוי רמאות והפניית הלחיצה השלישית לאליאקספרס.
+ * guard.js — זיהוי רמאות, חסימת כתיבת ניקוד והפניית הלחיצה השלישית לאליאקספרס.
  *
  * תפקיד הקובץ: לדווח לשרת (api/cheats.js) על שחקן שהריץ פקודה בקונסולה ושינה
  * בה את קוד המשחק (החליף את אובייקט השיאים, את מנוע המשחק או את השומר עצמו),
- * ולסמן אותו כרמאי. פתיחת כלי פיתוח לבדה, זום או שינוי גודל חלון אינם רמאות. רק מי שסומן כרמאי (מקומית או לפי ה־IP
- * ששמור בשרת) נספרות לו הלחיצות — כל לחיצה שלישית מפנה לאליאקספרס, וזה קורה
- * רק כל עוד המנהל לא כיבה את זה בחלונית הניהול (admin.js קורא ל־GameGuard).
+ * ולסמן אותו כרמאי. גם פתיחת כלי מפתחים (F12) במהלך משחק נחשבת לרמאות, כפי
+ * שכתוב בהודעה שמוצגת בכניסה לכל משחק: הדפדפן מסומן, הדיווח נשלח לשרת, וכל
+ * כתיבת ניקוד שלו נחסמת — כך התוצאה לא נכנסת ללוח השיאים. הזיהוי הוא קירוב
+ * (הפרש בין חלון הדפדפן לאזור התצוגה), ולכן הוא נספר רק כשלוש בדיקות רצופות:
+ * רק כשהשחקן כבר נתן קלט במשחק, ורק כל עוד לשונית המשחק מוצגת ופעילה.
+ * פתיחת לשונית אחרת, מעבר ללשונית אחרת או חלון לא ממוקד מאפסים את הספירה,
+ * ולכן פתיחת כרטסייה של המשחק עצמה אינה נחשבת לרמאות.
+ *
+ * רק מי שסומן כרמאי (מקומית או לפי ה־IP ששמור בשרת) נספרות לו הלחיצות — כל
+ * לחיצה שלישית מפנה לאליאקספרס, וזה קורה רק כל עוד המנהל לא כיבה את זה
+ * בחלונית הניהול (admin.js קורא ל־GameGuard).
  *
  * הדיווח נשלח עם מזהה השחקן והשם השמור; השרת מוסיף את כתובת ה־IP שלו, כי
  * מהדפדפן אי אפשר לדעת אותה. אין כאן חוקי משחק ואין ציור — רק קלט ומודל.
  *
- * סימון רמאי שנוצר בבדיקות שהוסרו (פתיחת כלי פיתוח / גודל חלון) נמחק פעם
- * אחת בטעינה, כדי שמי שסומן בטעות לא יופנה לאליאקספרס יותר.
+ * הניקוד עצמו לא מחושב כאן. הדפדפן רק שולח אותו, והשרת שומר את
+ * הערך שחזר ממנו, ולכן שינוי הניקוד בדף לא משנה את השיא שבשרת.
  *
  * הגנת קוד: אין כאן חסימת F12 או תפריט ימני — אלה לא אבטחה, כי אפשר לעקוף
  * אותם מהדפדפן. ההגנה האמיתית היא שאובייקטי ה־API של המשחק (OnlineScores,
@@ -37,6 +45,21 @@
   const REDIRECT_EVERY = 3;
   const GAME_NAMES = ["maze", "snake", "tetris", "doodle", "runner"];
   const TAMPER_INTERVAL = 1000;
+  const DEVTOOLS_GAP = 160;
+  const DEVTOOLS_STRIKES = 3;
+  const DEVTOOLS_POLL = 700;
+  const DEVTOOLS_GRACE = 1500;
+  const NOTICE_ID = "guard-notice";
+  const NOTICE_MS = 9000;
+  const ENTRY_NOTICE = "פתיחת כלי מפתחים (F12) במהלך משחק נחשבת לרמאות — " +
+    "התוצאה לא תיכנס ללוח השיאים.";
+  const FLAGGED_NOTICE = "זוהתה פתיחת כלי מפתחים — הדפדפן סומן כרמאי והניקוד לא נשמר בלוח.";
+  const NOTICE_STYLE = "position:fixed;right:12px;bottom:12px;z-index:90;" +
+    "width:min(420px,calc(100vw - 24px));padding:10px 12px;border:2px solid #16130f;" +
+    "background:#fbf8f0;color:#16130f;box-shadow:4px 4px 0 #16130f;direction:rtl;" +
+    "font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-size:0.78rem;" +
+    "line-height:1.55;text-align:right;pointer-events:none";
+  const NOTICE_FLAGGED_STYLE = ";background:#16130f;color:#fbf8f0;border-color:#c0392b";
 
   /** @type {boolean} */
   let redirectEnabled = true;
@@ -44,6 +67,12 @@
   let cheaterFlagged = false;
   /** @type {number} */
   let clickCount = 0;
+  /** @type {number} */
+  let devtoolsStrikes = 0;
+  /** @type {number} */
+  let devtoolsActiveSince = 0;
+  /** @type {boolean} */
+  let playStarted = false;
   /** @type {Set<string>} */
   const reportedReasons = new Set();
 
@@ -65,6 +94,144 @@
     if (typeof console !== "undefined" && console.warn) {
       console.warn("[guard] " + where + " failed:", error);
     }
+  }
+
+  /**
+   * מצייר או מעדכן את הודעת השומר בתחתית המסך. אלמנט אחד בלבד, כדי שהודעת
+   * הכניסה והודעת הסימון לא ייערמו זו על זו. ההודעה אינה לוכדת לחיצות.
+   * @param {string} text
+   * @param {boolean} serious
+   */
+  function paintNotice(text, serious) {
+    if (!document.body) return;
+    let box = document.getElementById(NOTICE_ID);
+    if (!box) {
+      box = document.createElement("div");
+      box.id = NOTICE_ID;
+      box.setAttribute("role", "status");
+      document.body.appendChild(box);
+    }
+    box.dir = "rtl";
+    box.textContent = "\u26a0\ufe0f " + text;
+    box.style.cssText = NOTICE_STYLE + (serious ? NOTICE_FLAGGED_STYLE : "");
+  }
+
+  /**
+   * מסיר את ההודעה, אם היא קיימת.
+   */
+  function hideNotice() {
+    const box = document.getElementById(NOTICE_ID);
+    if (box) box.remove();
+  }
+
+  /**
+   * מציג בכניסה לכל משחק את הכלל: פתיחת כלי מפתחים נחשבת לרמאות.
+   * ההודעה נעלמת לבד אחרי כמה שניות, אלא אם הדפדפן סומן בינתיים.
+   */
+  function showEntryNotice() {
+    if (gameName() === "site") return;
+    paintNotice(ENTRY_NOTICE, false);
+    window.setTimeout(function () {
+      if (!cheaterFlagged) hideNotice();
+    }, NOTICE_MS);
+  }
+
+  /**
+   * האם כלי המפתחים נראה פתוח: הפרש גדול בין חלון הדפדפן לאזור התצוגה
+   * נוצר כשהכלים מעוגנים בצד או בתחתית. כלים צפים לא מגדילים את ההפרש ולכן
+   * לא מזוהים — זו בדיקה מקרבת, לא אבטחה.
+   * @returns {boolean}
+   */
+  function devtoolsOpen() {
+    const widthGap = Number(window.outerWidth) - Number(window.innerWidth);
+    const heightGap = Number(window.outerHeight) - Number(window.innerHeight);
+    return widthGap > DEVTOOLS_GAP || heightGap > DEVTOOLS_GAP;
+  }
+
+  /**
+   * האם לשונית המשחק היא זו שמוצגת עכשיו. לשונית ברקע, חלון ממוזער
+   * או לשונית שהוחלפה אינם "במהלך משחק" ולכן אינם נספרים.
+   * @returns {boolean}
+   */
+  function gameTabVisible() {
+    if (document.hidden) return false;
+    return !document.visibilityState || document.visibilityState === "visible";
+  }
+
+  /**
+   * מתחיל לספור "בתוך משחק" רק אחרי שהשחקן נתן קלט בעמוד, כדי שלשונית
+   * שנפתחה ולא שוחקו בה לא תיחשב לרמאות.
+   */
+  function markPlayStarted() {
+    playStarted = true;
+  }
+
+  /**
+   * מאפס את ספירות כלי המפתחים — כשעוברים ללשונית אחרת, כשהחלון מאבד
+   * מיקוד או כשמשחק לא פעיל. ריצה חייבת להיות רצופה כדי להיספר.
+   */
+  function resetDevtoolsCount() {
+    devtoolsStrikes = 0;
+    devtoolsActiveSince = 0;
+  }
+
+  /**
+   * בודק שוב ושוב אם כלי המפתחים נפתחו בזמן משחק פעיל בלשונית הנראית.
+   * שלוש בדיקות רצופות (יותר משתי שניות) נדרשות כדי לסמן, כך שרטיטות
+   * גודל, פתיחת לשונית ומעבר ללשונית אחרת לא ייחשבו לרמאות.
+   */
+  function watchDevtools() {
+    if (gameName() === "site") return;
+    document.addEventListener("visibilitychange", resetDevtoolsCount);
+    window.addEventListener("blur", resetDevtoolsCount);
+    ["keydown", "pointerdown", "touchstart"].forEach(function (name) {
+      document.addEventListener(name, markPlayStarted, { passive: true });
+    });
+    window.setInterval(function () {
+      if (!playStarted || !gameTabVisible() || !devtoolsOpen()) {
+        resetDevtoolsCount();
+        return;
+      }
+      if (!devtoolsActiveSince) devtoolsActiveSince = Date.now();
+      if (Date.now() - devtoolsActiveSince < DEVTOOLS_GRACE) return;
+      devtoolsStrikes += 1;
+      if (devtoolsStrikes < DEVTOOLS_STRIKES) return;
+      reportCheat("f12");
+      paintNotice(FLAGGED_NOTICE, true);
+    }, DEVTOOLS_POLL);
+  }
+
+  /**
+   * עוטף פונקציית כתיבה של שכבת השיאים כך שדפדפן שסומן כרמאי לא כותב לשרת.
+   * הניקוד שנשמר הוא תמיד זה שהשרת אישר, ולכן סימון חוסם גם שיא אישי וגם שם.
+   * @param {Record<string, unknown>} api
+   * @param {string} name
+   */
+  function blockWrite(api, name) {
+    const original = api[name];
+    if (typeof original !== "function") return;
+    /**
+     * כתיבה עטופה: עוברת לשכבת השיאים רק כשהדפדפן אינו מסומן.
+     * @param {...unknown} args
+     * @returns {Promise<unknown>}
+     */
+    api[name] = function guardedWrite(...args) {
+      if (!cheaterFlagged) return original.apply(api, args);
+      reportFailure("blocked write", name);
+      paintNotice(FLAGGED_NOTICE, true);
+      return Promise.resolve(null);
+    };
+  }
+
+  /**
+   * חוסם כתיבת ניקוד לפני הקפאת ה־API, כדי שדגל הרמאי ייבדק בכל קריאה.
+   */
+  function blockScoreWrites() {
+    const api = window.OnlineScores;
+    if (!api || typeof api !== "object") return;
+    const record = /** @type {Record<string, unknown>} */ (api);
+    blockWrite(record, "submit");
+    blockWrite(record, "best");
   }
 
   /**
@@ -139,9 +306,8 @@
   }
 
   /**
-   * מוחק פעם אחת סימון רמאי שנוצר בבדיקות שהוסרו (פתיחת כלי פיתוח / גודל
-   * חלון). סימון כזה הוא הסיבה היחידה שבגללה מי שלא רימה הופנה לאליאקספרס;
-   * רמאי אמיתי מסומן מחדש מיד עם הדיווח הבא או עם תשובת השרת.
+   * מעביר פעם אחת את דגל הרמאי בין גרסאות השומר. הסימון עצמו נשמר: פתיחת
+   * כלי מפתחים נחשבת היום לרמאות, ולכן אין סיבה למחוק סימון קיים.
    */
   function migrateFlag() {
     try {
@@ -340,17 +506,22 @@
    * מוקפאים, כך שהחלפה שלהם מהקונסולה כבר לא אפשרית.
    */
   function startWatching() {
+    // החסימה מוכנסת לפני ההקפאה: אחרי Object.freeze אי אפשר להחליף פונקציות.
+    blockScoreWrites();
     freezeApi("OnlineScores");
     freezeApi("MazeGame");
     freezeApi("GameGuard");
     const points = entryPoints();
     watchTamper(points, snapshotOf(points));
+    watchDevtools();
   }
 
   migrateFlag();
   cheaterFlagged = readFlagged();
   document.addEventListener("pointerdown", countClick, true);
   window.addEventListener("load", startWatching);
+  showEntryNotice();
+  if (cheaterFlagged) paintNotice(FLAGGED_NOTICE, true);
   loadSettings();
 
   window.GameGuard = {
