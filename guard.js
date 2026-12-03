@@ -15,6 +15,11 @@
  * לחיצה שנייה מפנה לאליאקספרס, וזה קורה רק כל עוד המנהל לא כיבה את זה
  * בחלונית הניהול (admin.js קורא ל־GameGuard).
  *
+ * הסימון המקומי הוא רק מטמון של רשומת השרת, ואי אפשר להסיר אותו מהדפדפן:
+ * הוא נשמר גם ב־localStorage וגם בעוגייה, נקרא מחדש בכל לחיצה, והשומר שואל
+ * את השרת שוב כל דקה ובכל חזרה ללשונית — ולכן מי שמנקה את האחסון מהקונסולה
+ * מקבל את הסימון חזרה לבד. ניקוד של רמאי נדחה בכל מקרה בשרת לפי ה־IP.
+ *
  * הדיווח נשלח עם מזהה השחקן והשם השמור; השרת מוסיף את כתובת ה־IP שלו, כי
  * מהדפדפן אי אפשר לדעת אותה. אין כאן חוקי משחק ואין ציור — רק קלט ומודל.
  *
@@ -38,6 +43,9 @@
   const ALIEXPRESS = "https://www.aliexpress.com/";
   const CLICKS_KEY = "guard:clicks";
   const FLAG_KEY = "guard:flagged";
+  const FLAG_COOKIE = "guard_flag";
+  const FLAG_COOKIE_AGE = 15552000; // 180 יום
+  const SYNC_INTERVAL = 60000;
   const LOCAL_KEY = "guard:cheats";
   const VERSION_KEY = "guard:version";
   const FLAG_VERSION = "2";
@@ -266,10 +274,25 @@
   }
 
   /**
-   * האם הדפדפן הזה כבר סומן כרמאי בעבר.
+   * האם עוגיית הסימון קיימת. הסימון נשמר גם בעוגייה ולא רק ב־localStorage,
+   * כדי שפקודת ניקוי אחסון בקונסולה לא תסיר אותו בלחיצה אחת.
+   * @returns {boolean}
+   */
+  function flagCookie() {
+    try {
+      return /(?:^|;\s*)guard_flag=1(?:;|$)/.test(String(document.cookie || ""));
+    } catch (error) {
+      reportFailure("flagCookie", error);
+      return false;
+    }
+  }
+
+  /**
+   * האם הדפדפן הזה כבר סומן כרמאי בעבר (באחסון או בעוגייה).
    * @returns {boolean}
    */
   function readFlagged() {
+    if (flagCookie()) return true;
     try {
       return localStorage.getItem(FLAG_KEY) === "1";
     } catch (error) {
@@ -279,10 +302,25 @@
   }
 
   /**
-   * מסמן את הדפדפן כרמאי — הסימון הוא מה שמפעיל את ההפניה לאליאקספרס.
+   * כותב או מוחק את עוגיית הסימון. כתיבה נכשלת בשקט בדפים בלי עוגיות,
+   * ולכן הסימון עצמו נשאר באחסון המקומי.
+   * @param {boolean} flagged
+   */
+  function writeFlagCookie(flagged) {
+    try {
+      document.cookie = FLAG_COOKIE + (flagged ? "=1" : "=0") + "; path=/; max-age=" +
+        (flagged ? FLAG_COOKIE_AGE : 0) + "; SameSite=Lax";
+    } catch (error) {
+      reportFailure("writeFlagCookie", error);
+    }
+  }
+
+  /**
+   * מסמן את הדפדפן כרמאי — הסימון הוא מה שמפעיל את ההפנייה לאליאקספרס.
    */
   function markCheater() {
     cheaterFlagged = true;
+    writeFlagCookie(true);
     try {
       localStorage.setItem(FLAG_KEY, "1");
     } catch (error) {
@@ -297,6 +335,7 @@
   function clearFlag() {
     cheaterFlagged = false;
     clickCount = 0;
+    writeFlagCookie(false);
     try {
       localStorage.removeItem(FLAG_KEY);
       localStorage.removeItem(CLICKS_KEY);
@@ -458,6 +497,9 @@
    * @param {PointerEvent} event
    */
   function countClick(event) {
+    // הסימון נקרא שוב מהאחסון ומהעוגייה בכל לחיצה, כך שסימון שהוחזר בלשונית
+    // אחרת או מהשרת חל מיד גם אם הדגל בזיכרון נמחק.
+    if (!cheaterFlagged && readFlagged()) cheaterFlagged = true;
     if (!cheaterFlagged) return;
     const target = event.target;
     if (target && target.closest && target.closest("[data-guard-skip]")) return;
@@ -478,10 +520,30 @@
       .then(data => {
         if (!data || !data.ok) return;
         if (data.redirect === false) redirectEnabled = false;
-        if (data.cheater === true) markCheater();
+        if (data.cheater === true) {
+          // ההודעה מוצגת רק כשהסימון חזר אחרי מחיקה — לא בכל בדיקה חוזרת.
+          const restored = !cheaterFlagged;
+          markCheater();
+          if (restored) paintNotice(FLAGGED_NOTICE, true);
+        }
         if (data.cheater === false && cheaterFlagged) clearFlag();
       })
       .catch(error => reportFailure("settings", error));
+  }
+
+  /**
+   * בודק מחדש מול השרת כל דקה ואחרי כל חזרה ללשונית. השרת הוא מקור האמת:
+   * מי שמוחק מהקונסולה את הסימון המקומי מקבל אותו חזרה תוך דקה, בלי לרענן
+   * את הדף — ואי אפשר להסיר את עצמך מרשימת הרמאים מהדפדפן.
+   */
+  function watchServerFlag() {
+    if (gameName() === "site") return;
+    window.setInterval(function () {
+      if (gameTabVisible()) loadSettings();
+    }, SYNC_INTERVAL);
+    document.addEventListener("visibilitychange", function () {
+      if (gameTabVisible()) loadSettings();
+    });
   }
 
   /**
@@ -514,6 +576,7 @@
     const points = entryPoints();
     watchTamper(points, snapshotOf(points));
     watchDevtools();
+    watchServerFlag();
   }
 
   migrateFlag();
